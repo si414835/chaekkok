@@ -3835,7 +3835,8 @@ function useBookRecs(isbn) {
 /* ================= 검색 ================= */
 
 // 책콕이 모은 책에서 제목·저자로 찾기 (검색 화면과 PC 사이드바 검색칸이 같이 쓴다)
-function useBookSearch(q, { min = 2, limit = 40, wait = 300 } = {}) {
+// remote: 책콕 DB에 없는 책도 정보나루 도서 검색(library-info 'search')으로 이어서 찾는다 (2026-11-29, '괴수대백과' 제보)
+function useBookSearch(q, { min = 2, limit = 40, wait = 300, remote = false } = {}) {
   const [res, setRes] = useState({ list: [], loading: false, done: false })
   useEffect(() => {
     const term = q.replace(/[%,()*]/g, ' ').trim()
@@ -3867,13 +3868,29 @@ function useBookSearch(q, { min = 2, limit = 40, wait = 300 } = {}) {
         })
         .sort((a, b) => a.k - b.k || a.i - b.i)
         .map((x) => x.b)
-      setRes({ list, loading: false, done: true })
+      if (!remote || IS_BOT || term.length < 2) return setRes({ list, loading: false, done: true })
+      // 책콕 결과를 먼저 보여 주고, 정보나루 결과를 뒤에 붙인다
+      setRes({ list, loading: list.length === 0, done: list.length > 0, more: true })
+      const { data: rd } = await supabase.functions.invoke('library-info', { body: { action: 'search', q: term } }).catch(() => ({ data: null }))
+      if (off) return
+      const have = new Set(list.map((b) => b.isbn13))
+      const extra = (rd?.books || [])
+        .filter((b) => !have.has(b.isbn13))
+        .map((b) => ({
+          isbn13: b.isbn13,
+          title: b.title,
+          author: b.author,
+          additionSymbol: b.additionSymbol,
+          categoryLabel: isChildBook({ additionSymbol: b.additionSymbol }) ? '어린이 책' : b.pubYear ? `${b.pubYear}년` : '도서관 책',
+          cover_url: b.cover,
+        }))
+      setRes({ list: [...list, ...extra], loading: false, done: true, failed: !!rd?.error && list.length === 0 })
     }, wait)
     return () => {
       off = true
       clearTimeout(t)
     }
-  }, [q, min, limit, wait])
+  }, [q, min, limit, wait, remote])
   return res
 }
 
@@ -3952,7 +3969,7 @@ function SideSearch() {
       {shown && (
         <div className="sidesearch__pop" id="sidesearch-list" role="listbox">
           {res.loading && items.length === 0 && <p className="sidesearch__state">찾는 중이에요…</p>}
-          {!res.loading && res.done && items.length === 0 && <p className="sidesearch__state">책콕에 없는 책이에요. 다른 단어로 찾아보세요.</p>}
+          {!res.loading && res.done && items.length === 0 && <p className="sidesearch__state">책콕에 없는 책이에요. 아래 ‘모두 보기’를 누르면 전국 도서관 책에서도 찾아요.</p>}
           {items.map((b, i) => (
             <button
               key={b.isbn13}
@@ -3998,7 +4015,7 @@ function SideSearch() {
 
 function Search() {
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '')
-  const res = useBookSearch(q, { min: 1 })
+  const res = useBookSearch(q, { min: 1, remote: true })
   return (
     <>
       <header className="searchbar">
@@ -4011,10 +4028,13 @@ function Search() {
         </label>
       </header>
       <div className="list">
-        {q.trim().length < 1 && <p className="state">책 제목이나 저자를 입력해 주세요. 책콕이 모은 책 중에서 찾아요.</p>}
+        {q.trim().length < 1 && <p className="state">책 제목이나 저자를 입력해 주세요. 책콕이 모은 책과 전국 도서관 책에서 찾아요.</p>}
         {res.loading && <Loading />}
-        {!res.loading && res.done && res.list.length === 0 && <p className="state">찾는 책이 없어요. 다른 단어로 검색해 보세요.</p>}
+        {!res.loading && res.done && res.list.length === 0 && (
+          <p className="state">{res.failed ? '지금은 도서관 책 검색이 안 돼요. 잠시 뒤 다시 해 주세요.' : '찾는 책이 없어요. 다른 단어로 검색해 보세요.'}</p>
+        )}
         {!res.loading && res.list.map((b) => <BookRow key={b.isbn13} rank={null} book={b} value="" />)}
+        {!res.loading && res.more && <p className="state">전국 도서관 책에서도 찾는 중이에요…</p>}
       </div>
     </>
   )

@@ -3,6 +3,7 @@
 //   action 'library' : 도서관 한 곳의 운영 정보, 시간대·요일별 대출 비율, 최근 인기대출, 신착도서
 //   action 'books'   : 책콕에 없는 책의 기본 정보·표지, 책 소개 (정보나루 도서 상세). 책콕에 있는 책이면 소개를 books에 저장
 //   action 'usage'   : 이용분석이 아직 없는 책을 상세 화면에서 열면 그 자리에서 받아 book_usage에 저장 (2026-11-26)
+//   action 'search'  : 책콕에 없는 책도 찾도록 정보나루 도서 검색(srchBooks)으로 제목·저자를 찾는다 (2026-11-29)
 // 정보나루가 끊기거나 비어 있으면 '모름'으로 돌려줘서 화면이 잘못된 값을 보여주지 않게 한다.
 // 배포: Supabase Edge Function 'library-info' (verify_jwt 끔, 입력값 검증으로 대신함)
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -380,6 +381,53 @@ async function usage(body: Record<string, unknown>) {
   return json({ usage: out, limit: hitLimit });
 }
 
+// 정보나루 도서 검색 (2026-11-29): 책콕 DB(인기·수집한 책)에 없는 책도 검색되게 한다. 예: '괴수대백과'
+// srchBooks의 keyword는 낱말 하나만 맞아도 나와서(대출 많은 순) 엉뚱한 책이 앞에 온다 → 제목·저자로 찾고 검색어가 다 들어간 책만 남긴다.
+const norm = (t: string) => (t || "").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
+async function search(body: Record<string, unknown>) {
+  const q = String(body.q ?? "").replace(/[<>%]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (q.length < 2) return json({ books: [] });
+  const out = await cached(`sr2:${q}`, 6 * 60 * 60 * 1000, async () => {
+    const https = (u: string) => (u && u.startsWith("http://") ? "https://" + u.slice(7) : u || null);
+    // deno-lint-ignore no-explicit-any
+    const fetchBy = async (params: Record<string, string | number>): Promise<any[] | null> => {
+      const d = await api("srchBooks", { ...params, pageNo: 1, pageSize: 50, sort: "loan", order: "desc" });
+      if (!d) return null;
+      // deno-lint-ignore no-explicit-any
+      return (Array.isArray(d?.response?.docs) ? d.response.docs : []).map((x: any) => x?.doc ?? x).filter((b: any) => b && b.bookname);
+    };
+    const byTitle = await fetchBy({ title: q });
+    if (byTitle === null) return null;
+    let docs = byTitle;
+    if (docs.length < 20) docs = docs.concat((await fetchBy({ author: q })) ?? []);
+    // 붙여 쓴 검색어('괴수대백과')는 제목 검색에 안 걸릴 때가 있어 낱말 검색으로 한 번 더 (아래에서 다 들어간 책만 남김)
+    if (docs.length < 5) docs = docs.concat((await fetchBy({ keyword: q })) ?? []);
+    const nq = norm(q);
+    const toks = q.split(" ").map(norm).filter(Boolean);
+    const seen = new Set<string>();
+    // deno-lint-ignore no-explicit-any
+    const rows = docs.map((b: any) => {
+      const nt = norm(String(b.bookname)), na = norm(String(b.authors ?? ""));
+      const all = nt + na;
+      const hit = nt.includes(nq) ? (nt.startsWith(nq) ? 0 : 1) : toks.every((t) => all.includes(t)) ? 2 : na.includes(nq) ? 3 : 9;
+      return { b, hit };
+    }).filter((r: { hit: number }) => r.hit < 9);
+    rows.sort((a: { hit: number }, b: { hit: number }) => a.hit - b.hit);
+    // deno-lint-ignore no-explicit-any
+    return rows.map(({ b }: { b: any }) => ({
+      isbn13: isbnOne(b.isbn13),
+      title: String(b.bookname).trim(),
+      author: b.authors ?? "",
+      publisher: b.publisher ?? "",
+      pubYear: b.publication_year ?? "",
+      additionSymbol: b.addition_symbol ?? "",
+      cover: https(b.bookImageURL ?? ""),
+      loanCount: toInt(b.loan_count),
+    })).filter((b: { isbn13: string }) => /^\d{13}$/.test(b.isbn13) && !seen.has(b.isbn13) && (seen.add(b.isbn13), true)).slice(0, 40);
+  });
+  return json({ books: out ?? [], error: out === null, limit: hitLimit });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -396,5 +444,6 @@ Deno.serve(async (req) => {
   if (body.action === "library") return library(body);
   if (body.action === "books") return books(body);
   if (body.action === "usage") return usage(body);
+  if (body.action === "search") return search(body);
   return json({ error: "unknown action" }, 400);
 });
