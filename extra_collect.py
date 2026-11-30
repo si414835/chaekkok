@@ -791,22 +791,29 @@ def collect_usage():
 def collect_coloan():
     """같이 빌린 책 중 책콕에 아직 없는 책을 정식으로 등록한다 (도서 상세 srchDtlList).
     등록되면 그 책도 표지·분야가 생기고, 다음 날부터 이용분석 대상이 될 수 있다."""
-    rows, start = [], 0
-    while True:  # 한 번에 1000행까지만 와서 나눠 읽는다
-        part = (supabase.table("book_usage").select("co_loan,mania_rec,reader_rec").order("updated_at", desc=True)
-                .range(start, start + 999).execute().data or [])
-        rows += part
-        if len(part) < 1000:
-            break
-        start += 1000
-    # 함께 빌린 책 + 마니아·다독자 추천 책 (11-26: 추천 카드도 표지·소개가 나오게)
-    want = list(dict.fromkeys(b.get("isbn13") for r in rows
-                              for b in (r.get("co_loan") or []) + (r.get("mania_rec") or []) + (r.get("reader_rec") or [])
-                              if b.get("isbn13")))
-    have = set()
-    for i in range(0, len(want), 200):
-        have |= {r["isbn13"] for r in supabase.table("books").select("isbn13").in_("isbn13", want[i:i + 200]).execute().data or []}
-    todo = [i for i in want if i not in have and len(i) == 13][:COLOAN_LIMIT]
+    # 2026-11-30: 이용분석이 4만5천 권이 되며 book_usage 전체 JSON을 받아 오는 조회가 시간 초과로 끊겨서
+    # DB 함수 coloan_missing(supabase/sql/coloan_missing.sql)이 '책콕에 없는 책'만 골라 준다. 실패하면 예전 방식.
+    try:
+        todo = [r["isbn13"] for r in supabase.rpc("coloan_missing", {"n": COLOAN_LIMIT}).execute().data or []]
+        want, have = todo, set()
+    except Exception as e:
+        print(f"  [coloan_missing 실패, 예전 방식으로] {safe_err(e)}")
+        rows, start = [], 0
+        while True:  # 한 번에 1000행까지만 와서 나눠 읽는다
+            part = (supabase.table("book_usage").select("co_loan,mania_rec,reader_rec").order("updated_at", desc=True)
+                    .range(start, start + 999).execute().data or [])
+            rows += part
+            if len(part) < 1000:
+                break
+            start += 1000
+        # 함께 빌린 책 + 마니아·다독자 추천 책 (11-26: 추천 카드도 표지·소개가 나오게)
+        want = list(dict.fromkeys(b.get("isbn13") for r in rows
+                                  for b in (r.get("co_loan") or []) + (r.get("mania_rec") or []) + (r.get("reader_rec") or [])
+                                  if b.get("isbn13")))
+        have = set()
+        for i in range(0, len(want), 200):
+            have |= {r["isbn13"] for r in supabase.table("books").select("isbn13").in_("isbn13", want[i:i + 200]).execute().data or []}
+        todo = [i for i in want if i not in have and len(i) == 13][:COLOAN_LIMIT]
     def one(isbn):
         try:
             data = call("srchDtlList", {"isbn13": isbn, "loaninfoYN": "N"}, retries=(5,))
