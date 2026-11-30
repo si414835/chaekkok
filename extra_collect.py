@@ -663,6 +663,8 @@ def pick_usage_targets():
         except Exception as e:
             print(f"  [지역 책 조회 실패] {safe_err(e)}")
     # ⑥ 대량 보충(USAGE_ALL=1)일 때: 책콕에 있는 모든 책 중 아직 이용분석이 없는 책
+    # 인기 책(⓪~⑤)은 새로 받기·다시 받기 모두 이 책들보다 먼저 한다 (2026-11-30 '인기도서 위주로')
+    popular = set(t for t in targets if t)
     if os.environ.get("USAGE_ALL") == "1":
         def all_ids(table):
             out, got = [], 0
@@ -697,8 +699,9 @@ def pick_usage_targets():
             print(f"  [자료 없음 목록 조회 실패] {safe_err(e)}")
     # 아직 이용분석이 한 번도 없는 책(함께 빌린 책·소개가 비어 보이는 책)을 다시 받을 책보다 먼저
     todo = [t for t in targets if t not in fresh]
-    todo = [t for t in todo if t not in have] + [t for t in todo if t in have]
-    print(f"  [이용분석 대상] 후보 {len(targets)}권 중 새로 {len([t for t in todo if t not in have])}권·다시 {len([t for t in todo if t in have])}권 → 오늘 {min(len(todo), USAGE_LIMIT)}권")
+    todo = ([t for t in todo if t in popular and t not in have] + [t for t in todo if t in popular and t in have]
+            + [t for t in todo if t not in popular and t not in have] + [t for t in todo if t not in popular and t in have])
+    print(f"  [이용분석 대상] 인기 책 {len([t for t in todo if t in popular])}권 먼저 · 후보 {len(targets)}권 중 새로 {len([t for t in todo if t not in have])}권·다시 {len([t for t in todo if t in have])}권 → 오늘 {min(len(todo), USAGE_LIMIT)}권")
     return todo[:USAGE_LIMIT]
 
 
