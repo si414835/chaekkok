@@ -407,13 +407,15 @@ def build(day):
             "intro": book_intro(s["isbn13"]),
         })
     names = [it["name"] for it in items]
+    # 제목에서는 책 이름 속 괄호 부분('(EBS 다큐프라임) 주식의 시대' → '주식의 시대')도 뺀다 (2026-12-01 '괄호치지마')
+    tnames = [re.sub(r"\s+", " ", re.sub(r"[\(\[<（][^\)\]>）]*[\)\]>）]", " ", n)).strip() or n for n in names]
     # 제목 양식 (2026-11-30 승환님 요청): 날짜 오늘의 책 추천 책 제목 — 띄어쓰기로만 잇고 쉼표·괄호(『』) 없이
     # 60자를 넘으면 뒤쪽 책부터 빼고 '외 N권'
-    title = f"{md} 오늘의 책 추천 " + " ".join(names)
+    title = f"{md} 오늘의 책 추천 " + " ".join(tnames)
     for k in range(len(names) - 1, 0, -1):
         if len(title) <= 60:
             break
-        title = f"{md} 오늘의 책 추천 " + " ".join(names[:k]) + f" 외 {len(names) - k}권"
+        title = f"{md} 오늘의 책 추천 " + " ".join(tnames[:k]) + f" 외 {len(names) - k}권"
 
     opening = pick([
         f"오늘도 도서관에서 요즘 부쩍 많이 빌려 가는 책 {len(items)}권을 골라 왔어요.",

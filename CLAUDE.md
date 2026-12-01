@@ -29,6 +29,8 @@
 - 검색 로봇(App.jsx `IS_BOT`)에게는 정보나루도, 책 상세 부가 자료(순위 기록·영상·함께 빌린 책)도 부르지 않는다.
 - 책 수 늘리기: '함께 빌린 책' 등록은 여러 목록에 자주 나오는 책만(`coloan_missing`의 최소 등장 수).
 - DB 용량은 `health_check`나 `pg_database_size`로 가끔 확인. 400MB를 넘으면 정리부터.
+- 수집이 도는 동안(04~10시, 13시·20시 보충) 마이그레이션·`notify pgrst` 하지 않기: PostgREST가 스키마를 다시 읽는 사이
+  수집이 PGRST002로 끊김(12/1 인기대출 3분야에서 멈춤). 끊기면 Actions '종합 점수만 다시 계산'(composite.yml, with_loans=true)로 인기대출만 다시.
 
 ## 오라클 VM 주의
 - Always Free VM은 7일 동안 CPU(95%)·네트워크 사용률이 20% 미만이면 회수될 수 있다(오라클 문서 'Reclamation of Idle Compute Instances').
