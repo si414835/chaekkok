@@ -1,19 +1,45 @@
 name: 종합 점수만 다시 계산
 
+# with_loans=true: 정보나루 인기대출(collect.py)만 다시 받은 뒤 점수·단계 계산 + 화면용 캐시 새로 고침.
+# 새벽 수집에서 인기대출만 끊긴 날 쓴다 (블로그 초안·유튜브·구글 트렌드는 다시 하지 않음, 2026-12-01).
 on:
   workflow_dispatch:
+    inputs:
+      with_loans:
+        description: '인기대출(collect.py)부터 다시 받기'
+        required: false
+        default: 'false'
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
 
 jobs:
   composite:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-      - run: pip install supabase
+      - run: pip install requests supabase
+      - name: 정보나루 인기대출 다시 받기
+        if: inputs.with_loans == 'true'
+        env:
+          DATA4LIBRARY_KEY: ${{ secrets.DATA4LIBRARY_KEY }}
+          D4L_PROXY: ${{ secrets.D4L_PROXY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: python collect.py
       - name: 종합 점수 계산
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
         run: python compute_composite.py
+      - name: 화면용 캐시 새로 고침
+        if: always()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: python -c "import os; from supabase import create_client; print('새로 고침', create_client(os.environ['SUPABASE_URL'], os.environ['SUPABASE_KEY']).rpc('refresh_cached_views').execute().data)"
