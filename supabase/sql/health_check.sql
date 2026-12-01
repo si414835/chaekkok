@@ -64,9 +64,17 @@ begin
 
   -- 6. 기타
   r := r || jsonb_build_object('misc', jsonb_build_object(
+    'score_config_on', (select updated_on from score_config where id = 1),
     'hit_baseline_on', (select computed_on from hit_baseline limit 1),
     'push_subscriptions', (select count(*) from push_subscriptions),
-    'duel_picks', (select count(*) from duel_picks)));
+    'duel_picks', (select count(*) from duel_picks),
+    'db_mb', (pg_database_size(current_database()) / 1048576)::int,
+    'cron_failed_24h', (select count(*) from cron.job_run_details where status = 'failed' and start_time > now() - interval '24 hours')));
+  -- 2026-12-01: 무료 DB 500MB 한도와 pg_cron 실패(서버가 버거울 때 'job startup timeout')를 같이 본다
+  if pg_database_size(current_database()) > 420 * 1048576 then w := array_append(w, format('DB 용량 %sMB (무료 한도 500MB)', pg_database_size(current_database()) / 1048576)); end if;
+  if (select count(*) from cron.job_run_details where status = 'failed' and start_time > now() - interval '24 hours') >= 2 then
+    w := array_append(w, 'pg_cron 실패 2번 이상(24시간) - DB가 버거운지 확인');
+  end if;
 
   return jsonb_build_object('checked_at', now(), 'kst_today', today, 'warnings', to_jsonb(w)) || r;
 end $$;
