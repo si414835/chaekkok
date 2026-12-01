@@ -2242,6 +2242,7 @@ function useRankHistory(isbn) {
   useEffect(() => {
     let off = false
     setRows(null)
+    if (IS_BOT) return setRows([]) // 2026-12-01: 구글 로봇이 책 상세를 대량으로 그리며 DB를 멈추게 해서 로봇에겐 부가 자료를 안 부른다
     shared(`hist:${isbn}`, () =>
       supabase
         .from('book_state')
@@ -2732,6 +2733,7 @@ function useBookVideos(isbn) {
   useEffect(() => {
     let off = false
     setRows([])
+    if (IS_BOT) return
     shared(`vid:${isbn}`, () =>
       supabase
         .from('book_videos')
@@ -3824,6 +3826,7 @@ function useBookRecs(isbn) {
   useEffect(() => {
     let off = false
     setRecs(null)
+    if (IS_BOT) return setRecs({})
     supabase.rpc('book_recs', { p_isbn: isbn }).then(({ data }) => !off && setRecs(data || {}))
     return () => {
       off = true
