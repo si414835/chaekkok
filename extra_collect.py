@@ -779,10 +779,12 @@ def collect_usage():
     if failed:
         note.insert(0, f"{failed}권 실패")
     # 흔한 책 보정용 이웃 등장 횟수 새로 고침 (실패해도 수집은 계속)
-    try:
-        supabase.rpc("refresh_neighbor_freq").execute()
-    except Exception as e:
-        print(f"  [이웃 등장 횟수 새로 고침 실패] {safe_err(e)}")
+    # 2026-12-01: 한 번에 10초쯤 걸리는 무거운 계산이라 새벽 수집에서만 한다 (보충·대량 보충은 NEIGHBOR_REFRESH=0)
+    if os.environ.get("NEIGHBOR_REFRESH", "1") == "1":
+        try:
+            supabase.rpc("refresh_neighbor_freq").execute()
+        except Exception as e:
+            print(f"  [이웃 등장 횟수 새로 고침 실패] {safe_err(e)}")
     log_run("usage", status, ok, ", ".join(note) or None)
     print(f"[이용분석] {ok}/{len(targets)}권, 자료 없음 {len(nodata)}권, 실패 {failed}권")
     return ok
