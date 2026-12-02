@@ -90,7 +90,8 @@ async function spend(): Promise<boolean> {
 
 // 검색엔진 로봇(구글이 화면을 그려 볼 때 등)은 정보나루를 부르지 않게 한다.
 // 2026-11-23: 구글 로봇이 책 상세를 그리며 하루 400회를 써서 수집과 소장 확인이 막혔다.
-const BOT = /bot|crawl|spider|slurp|yeti|daum|bingpreview|facebookexternalhit|headlesschrome|lighthouse|google-inspectiontool|petalbot/i;
+// 2026-12-02: 이름에 bot이 없는 GoogleOther가 library-info를 하루 700번 넘게 불러 목록에 더함.
+const BOT = /bot|crawl|spider|slurp|yeti|daum|bingpreview|facebookexternalhit|headlesschrome|lighthouse|google-inspectiontool|googleother|mediapartners|feedfetcher|google-read-aloud|duplexweb|petalbot/i;
 const isBot = (req: Request) => BOT.test(req.headers.get("user-agent") ?? "");
 
 let hitLimit = false; // 이번 요청에서 오늘 한도에 닿았는지 (화면 안내용)

@@ -117,7 +117,7 @@ function firstIsbn(isbn) {
 // 2026-11-23: 구글 로봇이 책 상세를 그리며 하루 정보나루 호출을 다 써서 수집·소장 확인이 막혔다.
 const IS_BOT =
   typeof navigator !== 'undefined' &&
-  (/bot|crawl|spider|slurp|yeti|daum|bingpreview|facebookexternalhit|headlesschrome|lighthouse|google-inspectiontool|petalbot/i.test(navigator.userAgent || '') || navigator.webdriver === true)
+  (/bot|crawl|spider|slurp|yeti|daum|bingpreview|facebookexternalhit|headlesschrome|lighthouse|google-inspectiontool|googleother|mediapartners|feedfetcher|google-read-aloud|duplexweb|petalbot/i.test(navigator.userAgent || '') || navigator.webdriver === true)
 // 정보나루 홈페이지 값 중 http가 빠진 것이 있어 링크가 책콕 안 주소로 잘못 열리는 것을 막는다
 function hpUrl(u) {
   const v = (u || '').trim()
