@@ -4055,11 +4055,13 @@ function KeywordPage({ word, index }) {
     let off = false
     setRes({ loading: true, list: [], related: [], error: null })
     async function run() {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('v_keyword_books')
         .select('isbn13,weight,title,author,class_name,cover_url,addition_symbol,momentum')
         .eq('word', word)
         .limit(80)
+      // v_keyword_books는 요즘 책만 담은 캐시(2026-12-03). 거기 없는 드문 키워드는 전체 책에서 찾는다
+      if (!error && !(data || []).length) ({ data, error } = await supabase.rpc('keyword_books_all', { p_word: word, p_limit: 80 }))
       if (off) return
       if (error) return setRes({ loading: false, list: [], related: [], error: error.message })
       const seen = new Set()
