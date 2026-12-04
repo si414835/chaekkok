@@ -2758,11 +2758,19 @@ function CopyIsbn({ isbn }) {
 function searchUrlOf(_home, _title) {
   return '' // 형식을 확인한 도서관이 생기면 여기서 검색 결과 주소를 만든다
 }
+// 수원시 도서관은 휴대폰에서 모바일 사이트를 연다 (2026-12-04 확인: 상세 주소 /detail/ISBN/자료번호는 자료번호 없이는 404,
+// 자료번호는 정보나루에 없어 검색 결과로 바로 보내지는 못함)
+function homeFor(home) {
+  const narrow = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 760px)').matches
+  if (narrow && /suwonlib\.go\.kr/i.test(home)) return 'https://mob.suwonlib.go.kr/'
+  return home
+}
 function LiveCheck({ name, home, title }) {
   const [done, setDone] = useState(false)
-  const url = searchUrlOf(home, title) || home
+  const direct = searchUrlOf(home, title)
+  const url = direct || homeFor(home)
   const go = async () => {
-    if (url !== home) return
+    if (direct) return
     try {
       await navigator.clipboard.writeText(title)
       setDone(true)
