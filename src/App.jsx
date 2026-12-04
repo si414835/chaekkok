@@ -163,6 +163,29 @@ function useStored(key, fallback) {
   useEffect(() => save(key, v), [key, v])
   return [v, setV]
 }
+// 홈 자료를 이 기기에 저장해 두고 다음에 열 때 먼저 보여 준다 (2026-12-04)
+// 12/1처럼 DB가 멈춰도 빈 화면 대신 마지막으로 받은 목록을 보여 주고, 새 자료가 오면 바꾼다.
+const SNAP_MAX_DAYS = 14
+function snapGet(key) {
+  try {
+    const r = JSON.parse(localStorage.getItem(`chaekkok.snap.${key}`) || 'null')
+    if (!r || !r.at || Date.now() - r.at > SNAP_MAX_DAYS * 86400000) return null
+    return r
+  } catch {
+    return null
+  }
+}
+function snapSet(key, v) {
+  try {
+    localStorage.setItem(`chaekkok.snap.${key}`, JSON.stringify({ at: Date.now(), v }))
+  } catch {
+    /* 저장 공간이 꽉 찼거나 막힌 환경 */
+  }
+}
+const snapLabel = (at) => {
+  const d = new Date(at)
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
 
 // 화면 주소: /  /trend/탭  /book/ISBN  /keyword/단어  /wish  /my  /alerts  /hits  /search
 // (책·키워드 주소는 검색 로봇이 각각 다른 페이지로 읽을 수 있게 #이 없는 진짜 주소로 쓴다)
@@ -1210,7 +1233,27 @@ function PlainKeyword({ keywords }) {
   )
 }
 
-function Home({ feed, keywords, loading, error, upcoming, hitStats, unread, libs }) {
+// 불러오기 실패 안내 (2026-12-04): 기술 오류 원문 대신 쉬운 말 + 다시 시도
+function LoadError({ what = '책 목록' }) {
+  return (
+    <div className="state state--error loaderr" role="alert">
+      <p>지금 {what}을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.</p>
+      <button type="button" className="btn btn--soft" onClick={() => window.location.reload()}>
+        다시 시도
+      </button>
+    </div>
+  )
+}
+function StaleNote({ at }) {
+  if (!at) return null
+  return (
+    <p className="state stalenote" role="status">
+      새 자료를 불러오는 중이 늦어지고 있어요. <b>{at}</b>에 받아 둔 목록을 먼저 보여 드려요.
+    </p>
+  )
+}
+
+function Home({ feed, keywords, loading, error, stale, upcoming, hitStats, unread, libs }) {
   const wide = useWide()
   const top5 = dedupeSame(feed.composite.filter((b) => !isChildBook(b))).slice(0, 5)
   const topKeys = new Set(top5.map((b) => shortTitle(b.title)))
@@ -1233,7 +1276,8 @@ function Home({ feed, keywords, loading, error, upcoming, hitStats, unread, libs
       </header>
       <div className="phome">
         {loading && <Loading />}
-        {error && <p className="state state--error">데이터를 불러오지 못했어요: {error}</p>}
+        {error && <LoadError />}
+        <StaleNote at={stale} />
         <p className="phome__slogan">
           도서관과 서점 사이, <b>책콕</b>
         </p>
@@ -1844,7 +1888,7 @@ function GalleryItem({ book, rank, value }) {
   )
 }
 
-function Trend({ tab, feed, loading, error, prefs, interests, setInterests, onOpenFilter, demo }) {
+function Trend({ tab, feed, loading, error, stale, prefs, interests, setInterests, onOpenFilter, demo }) {
   const wide = useWide()
   const [cat, setCat] = useState('전체')
   const [more, setMore] = useState(false)
@@ -1922,7 +1966,8 @@ function Trend({ tab, feed, loading, error, prefs, interests, setInterests, onOp
         </div>
         {menu && <PrefsSheet prefs={prefs} interests={interests} setInterests={setInterests} onOpenFilter={onOpenFilter} onClose={() => setMenu(false)} />}
         {waiting && <Loading />}
-        {error && <p className="state state--error">데이터를 불러오지 못했어요: {error}</p>}
+        {error && <LoadError />}
+        <StaleNote at={stale} />
         {!waiting && !error && list.length === 0 && (
           <p className="state">{demoActive ? '이 조건의 데이터가 아직 없어요. 다음 수집 후 채워져요.' : '이 분야는 아직 데이터가 없어요.'}</p>
         )}
@@ -1978,7 +2023,8 @@ function Trend({ tab, feed, loading, error, prefs, interests, setInterests, onOp
       <p className="listdesc">{desc}</p>
       <div className="list">
         {waiting && <Loading />}
-        {error && <p className="state state--error">데이터를 불러오지 못했어요: {error}</p>}
+        {error && <LoadError />}
+        <StaleNote at={stale} />
         {!waiting && !error && list.length === 0 && (
           <p className="state">{demoActive ? '이 조건의 데이터가 아직 없어요. 다음 수집 후 채워져요.' : '이 분야는 아직 데이터가 없어요.'}</p>
         )}
@@ -2703,6 +2749,33 @@ function CopyIsbn({ isbn }) {
     <button type="button" className={`pill pill--btn isbncopy${done ? ' is-on' : ''}`} onClick={copy} aria-live="polite">
       {done ? '복사했어요' : 'ISBN 복사'}
     </button>
+  )
+}
+
+// 도서관 홈페이지에서 지금 대출 상태 확인 (2026-12-04)
+// 정보나루 대출 여부는 '어제' 상태라, 누르면 책 이름을 복사해 두고 그 도서관 홈페이지를 새 창으로 연다.
+// 검색 결과 주소 형식을 아는 도서관은 searchUrlOf가 검색 결과로 바로 보낸다 (서버에서 읽어 오지 않고 사용자가 직접 연다).
+function searchUrlOf(_home, _title) {
+  return '' // 형식을 확인한 도서관이 생기면 여기서 검색 결과 주소를 만든다
+}
+function LiveCheck({ name, home, title }) {
+  const [done, setDone] = useState(false)
+  const url = searchUrlOf(home, title) || home
+  const go = async () => {
+    if (url !== home) return
+    try {
+      await navigator.clipboard.writeText(title)
+      setDone(true)
+      setTimeout(() => setDone(false), 4000)
+    } catch (_e) {
+      // 복사가 막힌 브라우저: 홈페이지만 연다
+    }
+  }
+  return (
+    <a className={`pill pill--btn lib__hp lib__live${done ? ' is-on' : ''}`} href={url} target="_blank" rel="noopener noreferrer" onClick={go}
+      aria-label={`${name} 홈페이지에서 지금 대출 상태 확인 (새 창, 책 이름 복사)`} title="책 이름을 복사해 두고 홈페이지를 열어요. 검색창에 붙여 넣으세요.">
+      {done ? '책 이름 복사됨' : '지금 확인'}
+    </a>
   )
 }
 
@@ -4806,7 +4879,7 @@ function NearbyLibraries({ book, libs, setLibs }) {
               {list.length - FIRST}곳 더 보기
             </button>
           )}
-          <p className="nearby__note">대출 상태는 어제 기준이에요. 가기 전에 전화나 홈페이지로 확인해 보세요.</p>
+          <p className="nearby__note">대출 상태는 어제 기준이에요. 도서관을 찜하면 위 '내 도서관'의 <b>지금 확인</b>으로 홈페이지에서 바로 확인할 수 있어요.</p>
         </>
       )}
     </Fold>
@@ -5219,9 +5292,7 @@ function LibraryStatusSheet({ book, libs, setLibs, onClose, onPick, inline = fal
                   </a>
                   {state.loading ? <span className="pill">확인 중…</span> : <span className={`pill pill--${tone}`}>{label}</span>}
                   {homeOf(l) ? (
-                    <a className="pill pill--btn lib__hp" href={homeOf(l)} target="_blank" rel="noopener noreferrer" aria-label={`${l.name} 홈페이지 (새 창)`}>
-                      홈페이지
-                    </a>
+                    <LiveCheck name={l.name} home={homeOf(l)} title={shortTitle(book.title)} />
                   ) : (
                     <a className="lib__go" href={`/library/${l.libCode}`} aria-label={`${l.name} 도서관 정보`}>
                       {Icon.chev()}
@@ -5232,7 +5303,7 @@ function LibraryStatusSheet({ book, libs, setLibs, onClose, onPick, inline = fal
             })}
           </div>
         )}
-        <p className="wsheet__foot">소장·대출 정보는 도서관 정보나루 기준이에요. 대출 여부는 어제 상태라 지금과 다를 수 있으니, 가기 전에 홈페이지에서 확인해 주세요.</p>
+        <p className="wsheet__foot">소장·대출 정보는 도서관 정보나루 기준이라 어제 상태예요. 가기 전에 <b>지금 확인</b>을 누르면 책 이름이 복사되고 도서관 홈페이지가 열려요. 검색창에 붙여 넣어 지금 상태를 확인해 주세요.</p>
         <div className={`sheet__actions${inline ? ' wsheet__actions' : ''}`}>
           <button className="btn btn--soft" onClick={onPick}>{libs.length > 0 ? '내 도서관 관리' : '도서관 이름으로 찾기'}</button>
           {inline && onBuy && (
@@ -5686,13 +5757,15 @@ function mapRow(r) {
 }
 
 function useFeed() {
-  const [state, setState] = useState({
-    feed: { composite: [], rising: [], popular: [], recommended: [], comeback: [] },
-    loading: true,
-    error: null,
+  const [state, setState] = useState(() => {
+    const c = IS_BOT ? null : snapGet('feed')
+    if (c) return { feed: c.v, loading: false, error: null, stale: null, cachedAt: c.at }
+    return { feed: { composite: [], rising: [], popular: [], recommended: [], comeback: [] }, loading: true, error: null, stale: null }
   })
   useEffect(() => {
     let off = false
+    // 6초가 지나도 새 자료가 안 오면(DB가 느릴 때) 저장해 둔 목록이 언제 것인지 알린다
+    const slow = setTimeout(() => setState((s) => (s.cachedAt && !off ? { ...s, stale: snapLabel(s.cachedAt) } : s)), 6000)
     async function run() {
       // v_feed는 탭마다 '올바른 날짜'의 데이터만 준다. 한 번에 최대 1,000건이라 탭별로 나눠 받는다.
       const types = ['composite', 'rising', 'popular', 'recommended']
@@ -5710,7 +5783,8 @@ function useFeed() {
       )
       if (off) return
       const bad = res.find((r) => r.error)
-      if (bad) return setState((s) => ({ ...s, loading: false, error: bad.error.message }))
+      // 저장해 둔 목록이 있으면 그대로 두고 '언제 기준'인지만 알린다
+      if (bad) return setState((s) => (s.cachedAt ? { ...s, loading: false, stale: snapLabel(s.cachedAt) } : { ...s, loading: false, error: bad.error.message }))
       const feed = {}
       types.forEach((t, i) => {
         let rows = (res[i].data || []).map(mapRow)
@@ -5730,11 +5804,20 @@ function useFeed() {
       const cb = await comebackReq
       if (off) return
       feed.comeback = (cb.data || []).map((r) => ({ ...mapRow(r), score: r.momentum != null ? Number(r.momentum) : null, pubYear: r.pub_year, trendType: 'composite' }))
-      setState({ feed, loading: false, error: null })
+      setState({ feed, loading: false, error: null, stale: null, cachedAt: null })
+      // 기기 저장은 화면에 먼저 보일 만큼만 (탭마다 앞쪽 300권, 역주행 100권)
+      if (!IS_BOT) {
+        const lite = {}
+        for (const t of Object.keys(feed)) lite[t] = feed[t].slice(0, t === 'comeback' ? 100 : t === 'popular' ? 700 : 300)
+        snapSet('feed', lite)
+      }
     }
     run()
+      .catch(() => setState((s) => (s.cachedAt ? { ...s, loading: false, stale: snapLabel(s.cachedAt) } : { ...s, loading: false, error: 'network' })))
+      .finally(() => clearTimeout(slow))
     return () => {
       off = true
+      clearTimeout(slow)
     }
   }, [])
   return state
@@ -5765,7 +5848,10 @@ function useIndex(feed) {
 // 어린이 책을 뺀 요즘 뜨는 책들의 키워드를 모은 v_home_keywords를 쓴다
 // 최신 트렌드 단계·이유 (작은 표라 한 번에 받음)
 function useBookStates() {
-  const [map, setMap] = useState(new Map())
+  const [map, setMap] = useState(() => {
+    const c = IS_BOT ? null : snapGet('states')
+    return c ? new Map(c.v.map((r) => [r.isbn13, r])) : new Map()
+  })
   useEffect(() => {
     // 분야별 200위까지 모으면서 후보가 2천 권을 넘어, 1,000건씩 나눠 받는다
     let off = false
@@ -5781,7 +5867,10 @@ function useBookStates() {
         all.push(...data)
         if (data.length < 1000) break
       }
-      if (!off && all.length) setMap(new Map(all.map((r) => [r.isbn13, r])))
+      if (!off && all.length) {
+        setMap(new Map(all.map((r) => [r.isbn13, r])))
+        if (!IS_BOT) snapSet('states', all)
+      }
     })()
     return () => {
       off = true
@@ -5791,19 +5880,24 @@ function useBookStates() {
 }
 
 function useHome() {
-  const [d, setD] = useState({ upcoming: [], hitStats: null })
+  const [d, setD] = useState(() => snapGet('home')?.v || { upcoming: [], hitStats: null })
   useEffect(() => {
     Promise.all([
       supabase.from('v_upcoming').select('*').order('publish_date', { ascending: true }).limit(20),
       supabase.from('v_hit_stats').select('*').maybeSingle(),
       supabase.from('hit_baseline').select('*').maybeSingle(),
-    ]).then(([u, h, b]) => setD({ upcoming: u.data || [], hitStats: h.data ? { ...h.data, base: b.data || null } : null }))
+    ]).then(([u, h, b]) => {
+      if (u.error && h.error) return // 둘 다 실패면 저장해 둔 것을 그대로 둔다
+      const v = { upcoming: u.data || [], hitStats: h.data ? { ...h.data, base: b.data || null } : null }
+      setD(v)
+      if (!IS_BOT) snapSet('home', v)
+    })
   }, [])
   return d
 }
 
 function useKeywords() {
-  const [kw, setKw] = useState(null)
+  const [kw, setKw] = useState(() => snapGet('keywords')?.v || null)
   useEffect(() => {
     supabase
       .from('v_home_keywords')
@@ -5812,7 +5906,9 @@ function useKeywords() {
       .limit(10)
       .then(({ data }) => {
         if (!data || data.length === 0) return
-        setKw({ monthLabel: `${today.getMonth() + 1}월`, words: data })
+        const v = { monthLabel: `${today.getMonth() + 1}월`, words: data }
+        setKw(v)
+        if (!IS_BOT) snapSet('keywords', v)
       })
   }, [])
   return kw
@@ -5850,7 +5946,7 @@ export default function App() {
     const names = { trend: '트렌드 순위', wish: '콕한 책', my: '마이', alerts: '알림', hits: '적중 기록', search: '검색' }
     setPageMeta(names[route.name] ? `${names[route.name]} | 책콕` : DEFAULT_TITLE, window.location.pathname)
   }, [route.name, route.param])
-  const { feed, loading, error } = useFeed()
+  const { feed, loading, error, stale } = useFeed()
   const index = useIndex(feed)
   const keywords = useKeywords()
   const states = useBookStates()
@@ -5918,13 +6014,13 @@ export default function App() {
       <SideNav current={navTab} unread={alertState.unread} mini={navMini} onToggle={() => setNavMini(!navMini)} />
       <main className={`page page--${route.name}`}>
         {route.name === 'home' && (
-          <Home feed={feed} keywords={keywords} loading={loading} error={error} upcoming={home.upcoming} hitStats={home.hitStats} unread={alertState.unread} libs={libs} />
+          <Home feed={feed} keywords={keywords} loading={loading} error={error} stale={stale} upcoming={home.upcoming} hitStats={home.hitStats} unread={alertState.unread} libs={libs} />
         )}
         {route.name === 'hits' && <Hits stats={home.hitStats} index={index} />}
         {route.name === 'taste' && <TastePage feed={feed} loading={loading} />}
         {route.name === 'draft' && <Drafts />}
         {route.name === 'trend' && (
-          <Trend tab={trendTab} feed={feed} loading={loading} error={error} prefs={prefs} interests={interests} setInterests={setInterests} demo={demo} onOpenFilter={() => setSheet(true)} />
+          <Trend tab={trendTab} feed={feed} loading={loading} error={error} stale={stale} prefs={prefs} interests={interests} setInterests={setInterests} demo={demo} onOpenFilter={() => setSheet(true)} />
         )}
         {route.name === 'book' && route.param && <Detail isbn={route.param} index={index} wish={wish} toggleWish={toggleWish} libs={libs} setLibs={setLibs} onPickLibrary={() => setLibPicker(true)} hits={hits} />}
         {route.name === 'library' && route.param && <LibraryPage libCode={route.param} libs={libs} setLibs={setLibs} />}

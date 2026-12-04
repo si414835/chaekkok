@@ -6670,6 +6670,8 @@ body { font-family: var(--font); letter-spacing: -0.012em; }
 
 /* 도서관 홈페이지 바로가기 (소장 확인 줄) */
 .lib__hp { white-space: nowrap; text-decoration: none; align-self: center; display: inline-flex; align-items: center; }
+.lib__live { font-weight: 700; }
+.lib__live.is-on { background: var(--up-soft); color: var(--up); }
 
 /* 상세: 콕·공유를 표지 판 오른쪽 위로 (2026-11-24) */
 .pd__quick { position: absolute; top: 12px; right: 12px; z-index: 4; display: flex; gap: 8px; }
@@ -6859,3 +6861,8 @@ body { font-family: var(--font); letter-spacing: -0.012em; }
   .pd__libbody .wsheet__right { padding-top: 6px; }
   .pd__libbody .wsheet__left .sheet__actions .btn { width: 100%; }
 }
+
+/* 불러오기 실패·저장해 둔 목록 안내 (2026-12-04) */
+.loaderr { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.loaderr p { margin: 0; }
+.stalenote { font-size: 13px; color: var(--muted, #6b7684); background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; margin: 8px 20px; text-align: left; }
