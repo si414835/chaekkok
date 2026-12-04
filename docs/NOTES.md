@@ -103,6 +103,6 @@
 ## 2026-12-04 지금 확인 버튼·홈 저장
 - 책 상세 '내 도서관' 줄의 '지금 확인'(App.jsx `LiveCheck`): 책 이름을 복사하고 도서관 홈페이지를 새 창으로 연다(정보나루 대출 여부는 어제 상태).
 - 수원시 모바일 상세 주소는 `mob.suwonlib.go.kr/detail/ISBN/자료번호` 형식인데 자료번호 없이 열면 404, 자료번호는 정보나루에 없음 → 검색 결과로 바로 보내지 못함.
-  휴대폰에서는 수원시 도서관만 mob.suwonlib.go.kr을 연다(`homeFor`). 검색 주소 형식을 알게 되면 `searchUrlOf`에 넣는다.
+  수원시는 모바일 검색 결과 주소(mob.suwonlib.go.kr/search?searchTxt=…&searchKind=book&manageCode=수원시 전체)로 바로 연다(`searchUrlOf`, 12-04 승환님 제공). 다른 도서관은 형식을 알면 여기에 더한다.
 - 홈 자료(feed·states·home·keywords)를 기기 localStorage `chaekkok.snap.*`에 저장(14일), 다음 방문 때 먼저 보여 줌. 6초 넘게 안 오거나 실패하면 `StaleNote`.
   검색 로봇(IS_BOT)은 저장·읽기 안 함. 실패 문구는 `LoadError`(다시 시도 버튼).

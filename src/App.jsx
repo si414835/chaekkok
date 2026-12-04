@@ -2755,8 +2755,17 @@ function CopyIsbn({ isbn }) {
 // 도서관 홈페이지에서 지금 대출 상태 확인 (2026-12-04)
 // 정보나루 대출 여부는 '어제' 상태라, 누르면 책 이름을 복사해 두고 그 도서관 홈페이지를 새 창으로 연다.
 // 검색 결과 주소 형식을 아는 도서관은 searchUrlOf가 검색 결과로 바로 보낸다 (서버에서 읽어 오지 않고 사용자가 직접 연다).
-function searchUrlOf(_home, _title) {
-  return '' // 형식을 확인한 도서관이 생기면 여기서 검색 결과 주소를 만든다
+// 수원시 도서관 모바일 검색 결과 주소 (2026-12-04 승환님이 보내 준 주소 그대로, 검색어만 바꿈). manageCode는 수원시 도서관 전체.
+const SUWON_LIBS = '141025,141549,141572,141552,141093,141542,141550,141092,141537,141551,141301,141595,141596,141612,141085,141086,141087,141064,141138,341147,141107,141108,741159'
+function searchUrlOf(home, title) {
+  if (/suwonlib\.go\.kr/i.test(home || '') && title) {
+    const q = new URLSearchParams({
+      historyChk: 'Y', isSearchType: 'normal', searchTxt: title, searchKind: 'book', manageCode: SUWON_LIBS,
+      isInnerSearch: 'F', keywordSearch: 'false', displayNo: '10', orderbyItem: 'ACCURACY_SORT', orderby: 'DESC', pageNo: '1',
+    })
+    return `https://mob.suwonlib.go.kr/search?${q}`
+  }
+  return '' // 다른 도서관은 검색 주소 형식을 알게 되면 여기에 더한다
 }
 // 수원시 도서관은 휴대폰에서 모바일 사이트를 연다 (2026-12-04 확인: 상세 주소 /detail/ISBN/자료번호는 자료번호 없이는 404,
 // 자료번호는 정보나루에 없어 검색 결과로 바로 보내지는 못함)
@@ -2781,7 +2790,8 @@ function LiveCheck({ name, home, title }) {
   }
   return (
     <a className={`pill pill--btn lib__hp lib__live${done ? ' is-on' : ''}`} href={url} target="_blank" rel="noopener noreferrer" onClick={go}
-      aria-label={`${name} 홈페이지에서 지금 대출 상태 확인 (새 창, 책 이름 복사)`} title="책 이름을 복사해 두고 홈페이지를 열어요. 검색창에 붙여 넣으세요.">
+      aria-label={direct ? `${name} 홈페이지에서 이 책 검색 결과 열기 (새 창)` : `${name} 홈페이지에서 지금 대출 상태 확인 (새 창, 책 이름 복사)`}
+      title={direct ? '도서관 홈페이지의 이 책 검색 결과를 열어요.' : '책 이름을 복사해 두고 홈페이지를 열어요. 검색창에 붙여 넣으세요.'}>
       {done ? '책 이름 복사됨' : '지금 확인'}
     </a>
   )
@@ -5311,7 +5321,7 @@ function LibraryStatusSheet({ book, libs, setLibs, onClose, onPick, inline = fal
             })}
           </div>
         )}
-        <p className="wsheet__foot">소장·대출 정보는 도서관 정보나루 기준이라 어제 상태예요. 가기 전에 <b>지금 확인</b>을 누르면 책 이름이 복사되고 도서관 홈페이지가 열려요. 검색창에 붙여 넣어 지금 상태를 확인해 주세요.</p>
+        <p className="wsheet__foot">소장·대출 정보는 도서관 정보나루 기준이라 어제 상태예요. 가기 전에 <b>지금 확인</b>을 눌러 도서관 홈페이지에서 지금 상태를 확인해 주세요. 수원시 도서관은 이 책 검색 결과가 바로 열리고, 다른 도서관은 책 이름이 복사되니 검색창에 붙여 넣으면 돼요.</p>
         <div className={`sheet__actions${inline ? ' wsheet__actions' : ''}`}>
           <button className="btn btn--soft" onClick={onPick}>{libs.length > 0 ? '내 도서관 관리' : '도서관 이름으로 찾기'}</button>
           {inline && onBuy && (
