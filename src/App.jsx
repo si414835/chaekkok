@@ -2774,11 +2774,13 @@ function homeFor(home) {
   if (narrow && /suwonlib\.go\.kr/i.test(home)) return 'https://mob.suwonlib.go.kr/'
   return home
 }
-function LiveCheck({ name, home, title }) {
+function LiveCheck({ name, home, title, libCode }) {
   const [done, setDone] = useState(false)
   const direct = searchUrlOf(home, title)
   const url = direct || homeFor(home)
   const go = async () => {
+    // 어느 도서관에서 눌렀는지만 센다 (live_check_clicks, 개인정보 없음) → 많이 눌린 지역부터 바로 가기 주소를 더한다
+    if (!IS_BOT && libCode) supabase.rpc('log_live_check', { p_lib: String(libCode) }).then(() => {}, () => {})
     if (direct) return
     try {
       await navigator.clipboard.writeText(title)
@@ -5310,7 +5312,7 @@ function LibraryStatusSheet({ book, libs, setLibs, onClose, onPick, inline = fal
                   </a>
                   {state.loading ? <span className="pill">확인 중…</span> : <span className={`pill pill--${tone}`}>{label}</span>}
                   {homeOf(l) ? (
-                    <LiveCheck name={l.name} home={homeOf(l)} title={shortTitle(book.title)} />
+                    <LiveCheck name={l.name} home={homeOf(l)} title={shortTitle(book.title)} libCode={l.libCode} />
                   ) : (
                     <a className="lib__go" href={`/library/${l.libCode}`} aria-label={`${l.name} 도서관 정보`}>
                       {Icon.chev()}

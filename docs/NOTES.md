@@ -106,3 +106,5 @@
   수원시는 모바일 검색 결과 주소(mob.suwonlib.go.kr/search?searchTxt=…&searchKind=book&manageCode=수원시 전체)로 바로 연다(`searchUrlOf`, 12-04 승환님 제공). 다른 도서관은 형식을 알면 여기에 더한다.
 - 홈 자료(feed·states·home·keywords)를 기기 localStorage `chaekkok.snap.*`에 저장(14일), 다음 방문 때 먼저 보여 줌. 6초 넘게 안 오거나 실패하면 `StaleNote`.
   검색 로봇(IS_BOT)은 저장·읽기 안 함. 실패 문구는 `LoadError`(다시 시도 버튼).
+- '지금 확인' 누른 횟수: `live_check_clicks`(day, lib_code, n) ← `log_live_check` RPC만으로 기록. 많이 눌린 지역부터 검색 주소를 더한다.
+  보기: `select l.name, sum(c.n) from live_check_clicks c left join libraries l on l.lib_code=c.lib_code group by 1 order by 2 desc;`
