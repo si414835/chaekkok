@@ -99,3 +99,10 @@
   - CLAUDE.md를 짧게 줄이고 예전 내용은 이 파일(docs/NOTES.md)로 옮김 (매 세션 읽는 토큰 줄이기).
 - 용량(12/1): DB 372MB / 한도 500MB. book_usage 205MB(한 행 평균 3.6KB, 함께 빌린 책·마니아·다독자 목록이 각 1KB), books 48MB,
   book_state 28MB·trend_scores 28MB(하루 1.4~1.5천 행씩 늘어남), 날마다 쌓이는 표 합계 하루 약 1MB.
+
+## 2026-12-04 지금 확인 버튼·홈 저장
+- 책 상세 '내 도서관' 줄의 '지금 확인'(App.jsx `LiveCheck`): 책 이름을 복사하고 도서관 홈페이지를 새 창으로 연다(정보나루 대출 여부는 어제 상태).
+- 수원시 모바일 상세 주소는 `mob.suwonlib.go.kr/detail/ISBN/자료번호` 형식인데 자료번호 없이 열면 404, 자료번호는 정보나루에 없음 → 검색 결과로 바로 보내지 못함.
+  휴대폰에서는 수원시 도서관만 mob.suwonlib.go.kr을 연다(`homeFor`). 검색 주소 형식을 알게 되면 `searchUrlOf`에 넣는다.
+- 홈 자료(feed·states·home·keywords)를 기기 localStorage `chaekkok.snap.*`에 저장(14일), 다음 방문 때 먼저 보여 줌. 6초 넘게 안 오거나 실패하면 `StaleNote`.
+  검색 로봇(IS_BOT)은 저장·읽기 안 함. 실패 문구는 `LoadError`(다시 시도 버튼).
