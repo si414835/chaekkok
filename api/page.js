@@ -82,7 +82,8 @@ async function bookPage(isbn) {
     sb(`book_usage?isbn13=eq.${isbn}&select=keywords,co_loan,loan_grps,mania_rec&limit=1`),
   ])
   const b = books?.[0]
-  if (!b) return null
+  // 책콕에 없는 책(같이 빌린 책 링크 등): 조회는 됐는데 0건이면 '없음'으로 알려 404로 답한다 (조회 실패는 null → 200)
+  if (!b) return Array.isArray(books) ? { notFound: true } : null
   const st = states?.[0]
   const u = usages?.[0] || {}
   const vol = (b.vol || '').trim()
@@ -184,6 +185,16 @@ export default async function handler(req, res) {
   }
   res.setHeader('Content-Type', 'text/html; charset=utf-8')
   res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400')
+  // 2026-12-07 Search Console: 자료를 못 읽은 책 페이지가 index.html의 대표 주소(/)를 그대로 달고 나가
+  // '적절한 표준 태그가 포함된 대체 페이지'로 빠지고, 책콕에 없는 책은 빈 화면이라 'Soft 404'가 됐다.
+  // → 대표 주소는 항상 요청한 주소로, 책콕에 없는 책은 404 + noindex (사람에겐 화면이 그대로 뜬다)
+  const self = type === 'book' && /^\d{10,13}$/.test(id) ? `${SITE}/book/${id}` : type === 'keyword' && id ? `${SITE}/keyword/${encodeURIComponent(id)}` : null
+  if (self) html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${self}$2`).replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${self}$2`)
+  if (meta?.notFound) {
+    res.statusCode = 404
+    res.setHeader('X-Robots-Tag', 'noindex')
+    return res.end(html.replace('<meta name="robots" content="index, follow" />', '<meta name="robots" content="noindex" />'))
+  }
   res.statusCode = 200
   res.end(meta ? setMeta(html, meta) : html)
 }

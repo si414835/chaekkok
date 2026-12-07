@@ -108,3 +108,8 @@
   검색 로봇(IS_BOT)은 저장·읽기 안 함. 실패 문구는 `LoadError`(다시 시도 버튼).
 - '지금 확인' 누른 횟수: `live_check_clicks`(day, lib_code, n) ← `log_live_check` RPC만으로 기록. 많이 눌린 지역부터 검색 주소를 더한다.
   보기: `select l.name, sum(c.n) from live_check_clicks c left join libraries l on l.lib_code=c.lib_code group by 1 order by 2 desc;`
+
+## 2026-12-07 Search Console 색인 (색인 1.13만 / 미색인 2.07만)
+- '적절한 표준 태그가 포함된 대체 페이지': api/page.js가 책 자료를 못 읽으면 index.html의 canonical(/)을 그대로 내보내 책 페이지가 홈의 사본으로 보였음 → 항상 요청 주소로.
+- 'Soft 404': 책콕에 없는 책(같이 빌린 책 링크)은 로봇에게 빈 화면 → page.js가 404 + noindex로 답함(사람에겐 화면 그대로).
+- '크롤링됨/발견됨 - 현재 색인 생성 안 됨'은 구글 판단(페이지 수 많고 내용이 비슷)이라 조치 없음. 책 소개·키워드가 있는 페이지가 늘수록 줄어듦.
