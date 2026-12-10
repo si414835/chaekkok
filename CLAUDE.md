@@ -2,6 +2,7 @@
 
 답변은 한국어, main에 바로 커밋. 키(authKey, cert_key, VAPID 개인키, 비밀번호 등)는 절대 출력·커밋하지 않는다.
 자세한 설계·역사·'정상인데 이상해 보이는 것'은 `docs/NOTES.md` — 필요할 때 해당 부분만 grep해서 읽는다(통째로 읽지 않기).
+이 채팅에서 넘어왔으면 `docs/HANDOVER.md`(현재 상태·결정 대기·할 일)를 먼저 읽는다.
 
 ## 위치
 - 사이트 https://chaekkok.vercel.app (React+Vite `src/App.jsx`, 서버 렌더 `api/page.js`, 사이트맵 `api/sitemap.js`)
