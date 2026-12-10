@@ -25,12 +25,19 @@
 - 블로그 초안 제목: `M월 D일 오늘의 책 추천 책1 책2 …` (쉼표·괄호 없이, 60자 넘으면 '외 N권').
 
 ## 승환님 결정 대기
-0. DB 정리 방법(465MB): 백업 표 삭제·날마다 쌓이는 표 보관 기간·추천 목록(jsonb) 줄이기·새 책 추가 속도 낮추기 중 무엇을 할지.
 1. 오라클 중계 VM 회수 대응(7일간 CPU·네트워크 20% 미만이면 회수 가능): 그대로 / 유료 계정 전환 / 일부러 부하 — 미정.
-2. 백업 표 `_backup_book_state_1110`, `_backup_spotted_1110`(약 6MB) 삭제 여부.
 3. 날마다 쌓이는 표(trend_scores·book_state·region_popular·demo_popular, 하루 약 1MB) 보관 기간.
 
+## 12/10 한 일
+- DB 465MB → 319MB: 백업 표 2개 삭제, book_usage 244MB → 103MB.
+  추천 목록(co_loan·mania_rec·reader_rec)은 books에 있는 책이면 `{isbn13}`만 저장(트리거 `book_usage_slim`, `supabase/sql/slim_usage.sql`).
+  이름·저자는 읽을 때 books에서 붙임: `book_recs` RPC, `api/page.js`, `blog_draft.py`. 백업은 Actions 산출물 `book_usage-backup`(실행 48532931995, 30일).
+- 로봇은 Vercel 방문 분석 이벤트를 안 보냄(`src/main.jsx` beforeSend). 12/6 밤부터 기록 0 = 한도 소진 추정(승환님도 그렇게 봄, 대시보드 미확인).
+- 오라클 VM 회수 막기 스크립트 `scripts/oracle_keepalive.sh` — 승환님이 VM에서 `install` 해야 적용됨(이 세션엔 SSH 없음).
+- 참고: books에 isbn13 '0000000000000' 행이 하나 있음(정리 후보).
+
 ## 할 일 후보
+- 블로그 초안 보완 (승환님이 내용 알려 주기로 함).
 - 12/14쯤 Search Console 색인 화면 다시 비교(승환님이 캡처 보내 줌).
 - 연령·성별 순위(demo)가 매일 1~2그룹 중계 서버 응답 시간 초과(30초) — 재시도 보강 검토.
 - 제안했지만 아직 안 한 것: '오늘의 책 추천' 날짜별 모음 페이지, 책 상세 검색 제목 다듬기, 책 대결·푸시(거의 안 쓰임) 숨기기.
