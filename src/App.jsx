@@ -187,9 +187,9 @@ const snapLabel = (at) => {
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-// 화면 주소: /  /trend/탭  /book/ISBN  /keyword/단어  /wish  /my  /alerts  /hits  /search
+// 화면 주소: /  /trend/탭  /book/ISBN  /keyword/단어  /rank/20대·서울  /wish  /my  /alerts  /hits  /search
 // (책·키워드 주소는 검색 로봇이 각각 다른 페이지로 읽을 수 있게 #이 없는 진짜 주소로 쓴다)
-const ROUTES = ['trend', 'book', 'keyword', 'wish', 'my', 'alerts', 'hits', 'search', 'library', 'draft', 'taste']
+const ROUTES = ['trend', 'book', 'keyword', 'wish', 'my', 'alerts', 'hits', 'search', 'library', 'draft', 'taste', 'rank']
 function parsePath() {
   // 예전 주소(#/book/…)로 들어오면 새 주소로 바꿔 준다 (공유된 링크·알림 호환)
   if (window.location.hash.startsWith('#/')) {
@@ -1056,6 +1056,7 @@ function LibPanel({ libs }) {
       )}
       {region && rows && picks.length === 0 && <p className="ppanel__sub">아직 비교할 기록이 부족해요. 며칠 뒤에 다시 보여 드릴게요.</p>}
       <div className="ppanel__foot">
+        {RANK_REGIONS.some((r) => r.code === region) && <a href={rankHref(name)}>{name} 인기 책 100위 →</a>}
         {libs.length > 0 ? (
           libs.slice(0, 3).map((l) => (
             <a key={l.libCode} href={`/library/${l.libCode}`}>
@@ -1411,6 +1412,11 @@ function LocalRising({ libs }) {
               {b.new_entry ? <span className="row__value num row__value--accent">NEW</span> : <Delta value={String(b.rank_diff)} />}
             </a>
           ))}
+          {RANK_REGIONS.some((r) => r.code === region) && (
+            <a className="sub small local__note" href={rankHref(name)}>
+              {name} 인기 책 100위 전체 보기 →
+            </a>
+          )}
           {gap != null && gap < 7 && <p className="sub small local__note">지역 기록을 모은 지 얼마 안 돼서 {gap}일 전과 비교했어요. 일주일이 지나면 7일 전과 비교해요.</p>}
         </>
       )}
@@ -1983,6 +1989,9 @@ function Trend({ tab, feed, loading, error, stale, prefs, interests, setInterest
             More +
           </button>
         )}
+        <p className="foot">
+          <a href="/rank">연령별·지역별 인기 책 순위 모아 보기 →</a>
+        </p>
       </section>
     )
   }
@@ -2034,6 +2043,9 @@ function Trend({ tab, feed, loading, error, stale, prefs, interests, setInterest
             return <BookRow key={tab + cat + b.isbn13 + i} rank={i + 1} order={i} book={b} value={v} valueTone={tone} />
           })}
       </div>
+      <p className="foot">
+        <a href="/rank">연령별·지역별 인기 책 순위 모아 보기 →</a>
+      </p>
       </div>
     </div>
   )
@@ -4745,6 +4757,142 @@ const REGION_RE = [
 ]
 const regionOfAddr = (a) => REGION_RE.find(([re]) => re.test((a || '').trim()))?.[1] || null
 const cityOfAddr = (a) => (a || '').trim().split(/\s+/)[1] || ''
+
+/* ================= 연령·지역별 순위 페이지 (2026-12-11) ================= */
+// /rank (모아 보기) · /rank/20대 · /rank/서울 — 검색으로 들어오는 입구. 로봇용 본문은 api/page.js rankPage가 같은 자료로 만든다.
+// 강원·전북은 정보나루 지역 인기대출이 비어 있어 뺀다. api/page.js RANK_AGES·RANK_REGIONS와 같게 유지.
+const RANK_AGES = AGE_OPTIONS.map((a) => ({ slug: a.label.replace(' 이상', ''), age: a.id, label: a.label }))
+const RANK_REGIONS = REGION_LIST.filter(([c]) => c !== '32' && c !== '35').map(([code, name]) => ({ slug: name, code, label: name }))
+const rankHref = (slug) => `/rank/${encodeURIComponent(slug)}`
+
+function RankLinks({ current }) {
+  return (
+    <>
+      <p className="label">연령별</p>
+      <div className="chips chips--wrap">
+        {RANK_AGES.map((a) => (
+          <a key={a.slug} className={`chip${current === a.slug ? ' is-on' : ''}`} href={rankHref(a.slug)}>
+            {a.label}
+          </a>
+        ))}
+      </div>
+      <p className="label" style={{ marginTop: 14 }}>
+        지역별
+      </p>
+      <div className="chips chips--wrap">
+        {RANK_REGIONS.map((r) => (
+          <a key={r.slug} className={`chip${current === r.slug ? ' is-on' : ''}`} href={rankHref(r.slug)}>
+            {r.label}
+          </a>
+        ))}
+      </div>
+    </>
+  )
+}
+
+function RankPage({ slug }) {
+  const age = RANK_AGES.find((a) => a.slug === slug)
+  const region = RANK_REGIONS.find((r) => r.slug === slug)
+  const [res, setRes] = useState({ loading: true, list: [], date: null, error: null })
+  const head = !slug ? '연령별·지역별 인기 책 순위' : age ? `${age.label}${age.label.endsWith('상') ? '이' : '가'} 요즘 많이 빌린 책` : region ? `${region.label} 도서관 인기 책` : '순위를 찾지 못했어요'
+  useEffect(() => {
+    setPageMeta(slug && (age || region) ? `${age ? age.label : region.label} 인기 책 순위 | 책콕` : '연령별·지역별 인기 책 순위 | 책콕', slug ? rankHref(slug) : '/rank')
+  }, [slug]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!age && !region) return setRes({ loading: false, list: [], date: null, error: null })
+    let off = false
+    setRes({ loading: true, list: [], date: null, error: null })
+    async function run() {
+      if (age) {
+        // 그날 시간 초과로 빠진 연령이 있어도 그 연령의 가장 최근 날짜를 쓴다
+        const { data, error } = await supabase
+          .from('demo_popular')
+          .select('snapshot_date,rank,loan_count,isbn13')
+          .eq('age_group', age.age)
+          .eq('gender', 'all')
+          .order('snapshot_date', { ascending: false })
+          .order('rank', { ascending: true })
+          .limit(100)
+        if (off) return
+        if (error) return setRes({ loading: false, list: [], date: null, error: error.message })
+        const date = data?.[0]?.snapshot_date || null
+        const cur = (data || []).filter((r) => r.snapshot_date === date)
+        const b = cur.length
+          ? await supabase.from('books').select('isbn13,title,author,cover_url,class_name').in('isbn13', cur.map((r) => r.isbn13))
+          : { data: [] }
+        if (off) return
+        const by = new Map((b.data || []).map((x) => [x.isbn13, x]))
+        const list = cur
+          .filter((r) => by.has(r.isbn13))
+          .map((r) => {
+            const x = by.get(r.isbn13)
+            return { ...x, rank: r.rank, categoryLabel: categoryLabel(x.class_name), value: r.loan_count ? `${r.loan_count}회` : '', tone: null }
+          })
+        setRes({ loading: false, list, date, error: null })
+      } else {
+        const { data, error } = await supabase
+          .from('v_region_books')
+          .select('isbn13,rank,rank_diff,new_entry,snapshot_date,title,author,cover_url,class_name')
+          .eq('region', region.code)
+          .order('rank', { ascending: true })
+          .limit(100)
+        if (off) return
+        if (error) return setRes({ loading: false, list: [], date: null, error: error.message })
+        const list = (data || []).map((r) => ({
+          ...r,
+          categoryLabel: categoryLabel(r.class_name),
+          value: r.new_entry ? 'NEW' : r.rank_diff > 0 ? `▲${r.rank_diff}` : '',
+          tone: r.new_entry ? 'accent' : r.rank_diff > 0 ? 'up' : null,
+        }))
+        setRes({ loading: false, list, date: data?.[0]?.snapshot_date || null, error: null })
+      }
+    }
+    run()
+    return () => {
+      off = true
+    }
+  }, [slug]) // eslint-disable-line react-hooks/exhaustive-deps
+  const back = () => (window.history.length > 1 ? window.history.back() : go('/'))
+  const dateLabel = res.date ? `${Number(res.date.slice(5, 7))}월 ${Number(res.date.slice(8, 10))}일 기준` : ''
+  return (
+    <>
+      <header className="detail__bar">
+        <button className="iconbtn" onClick={back} aria-label="뒤로">
+          {Icon.back()}
+        </button>
+      </header>
+      <header className="pagehead pagehead--tight">
+        <Eyebrow>RANKING</Eyebrow>
+        <h1 className="h1 display">{head}</h1>
+        <span className="sub">
+          {!slug
+            ? '공공도서관 인기대출 순위를 연령별·지역별로 모았어요. 매일 새로 바뀌어요.'
+            : age
+              ? `전국 공공도서관 ${age.label} 인기대출 100위${dateLabel ? ' · ' + dateLabel : ''}`
+              : region
+                ? `${region.label} 공공도서관 인기대출 100위${dateLabel ? ' · ' + dateLabel : ''} · ▲는 지난주보다 오른 계단`
+                : '아래에서 보고 싶은 순위를 골라 주세요.'}
+        </span>
+      </header>
+      <div className="stack">
+        {(age || region) && (
+          <section className="card card--list">
+            {res.loading && <Loading />}
+            {res.error && <p className="state state--error">순위를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>}
+            {!res.loading && !res.error && res.list.length === 0 && <p className="state">아직 모인 순위가 없어요.</p>}
+            {res.list.map((b, i) => (
+              <BookRow key={b.isbn13} rank={b.rank} order={i} book={b} value={b.value} valueTone={b.tone} />
+            ))}
+          </section>
+        )}
+        <section className="card">
+          <RankLinks current={slug} />
+        </section>
+        <p className="foot">자료: 도서관 정보나루 {age ? '연령별' : region ? '지역별' : ''} 인기대출 (공공도서관 대출 기록). 판매량이나 지금 빌릴 수 있는지와는 달라요.</p>
+      </div>
+    </>
+  )
+}
 const mapLink = (l) => (l.lat && l.lng ? `https://map.kakao.com/link/map/${encodeURIComponent(l.name)},${l.lat},${l.lng}` : `https://map.kakao.com/link/search/${encodeURIComponent(l.name)}`)
 const DAY_KO = { Sunday: '일', Monday: '월', Tuesday: '화', Wednesday: '수', Thursday: '목', Friday: '금', Saturday: '토' }
 const hourLabel = (h) => (h === 0 ? '자정' : h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : `오후 ${h - 12}시`)
@@ -5962,7 +6110,7 @@ function useDemo(prefs) {
 export default function App() {
   const route = useRoute()
   useEffect(() => {
-    if (route.name === 'book' || route.name === 'keyword') return // 각 화면에서 정함
+    if (route.name === 'book' || route.name === 'keyword' || route.name === 'rank') return // 각 화면에서 정함
     const names = { trend: '트렌드 순위', wish: '콕한 책', my: '마이', alerts: '알림', hits: '적중 기록', search: '검색' }
     setPageMeta(names[route.name] ? `${names[route.name]} | 책콕` : DEFAULT_TITLE, window.location.pathname)
   }, [route.name, route.param])
@@ -6047,6 +6195,7 @@ export default function App() {
         {route.name === 'wish' && <Wish wish={wish} index={index} toggleWish={toggleWish} hits={hits} alertState={alertState} push={push} base={home.hitStats?.base} />}
         {route.name === 'search' && <Search key={window.location.search} />}
         {route.name === 'keyword' && route.param && <KeywordPage word={route.param} index={index} />}
+        {route.name === 'rank' && <RankPage key={route.param || ''} slug={route.param} />}
         {route.name === 'alerts' && <Alerts alerts={alertState.alerts} markRead={alertState.markRead} clear={alertState.clear} />}
         {route.name === 'my' && <My prefs={prefs} interests={interests} setInterests={setInterests} onOpenFilter={() => setSheet(true)} libs={libs} setLibs={setLibs} onPickLibrary={() => setLibPicker(true)} alertState={alertState} push={push} wish={wish} hits={hits} />}
       </main>

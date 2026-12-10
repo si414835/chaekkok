@@ -17,6 +17,8 @@ async function sb(path) {
   }
 }
 
+const RANK_SLUGS = ['10대', '20대', '30대', '40대', '50대', '60대', '서울', '경기', '인천', '부산', '대구', '광주', '대전', '울산', '세종', '충북', '충남', '전남', '경북', '경남', '제주']
+
 const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 export default async function handler(req, res) {
@@ -36,6 +38,9 @@ export default async function handler(req, res) {
     { loc: `${SITE}/`, lastmod: today, freq: 'daily', pri: '1.0' },
     ...['composite', 'popular', 'rising', 'recommended'].map((t) => ({ loc: `${SITE}/trend/${t}`, lastmod: today, freq: 'daily', pri: '0.8' })),
     { loc: `${SITE}/hits`, lastmod: today, freq: 'weekly', pri: '0.5' },
+    // 연령·지역별 순위 (api/page.js RANK_AGES·RANK_REGIONS와 같게)
+    { loc: `${SITE}/rank`, lastmod: today, freq: 'daily', pri: '0.7' },
+    ...RANK_SLUGS.map((s) => ({ loc: `${SITE}/rank/${encodeURIComponent(s)}`, lastmod: today, freq: 'daily', pri: '0.7' })),
     ...(keywords || []).map((k) => ({ loc: `${SITE}/keyword/${encodeURIComponent(k.word)}`, lastmod: today, freq: 'weekly', pri: '0.6' })),
     ...[...books.entries()].map(([isbn, d]) => ({ loc: `${SITE}/book/${isbn}`, lastmod: d, freq: 'weekly', pri: '0.7' })),
   ]

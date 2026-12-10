@@ -10,6 +10,14 @@
       "destination": "/api/page?type=keyword&id=:word"
     },
     {
+      "source": "/rank",
+      "destination": "/api/page?type=rank&id="
+    },
+    {
+      "source": "/rank/:slug",
+      "destination": "/api/page?type=rank&id=:slug"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
     },

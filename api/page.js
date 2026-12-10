@@ -173,6 +173,82 @@ async function keywordPage(word) {
   return { title, description, url, image: null, jsonld: null, body }
 }
 
+// ===== 연령·지역별 순위 페이지 (2026-12-11) =====
+// /rank          -> 모아 보기
+// /rank/20대     -> 연령별 (demo_popular, 성별 전체)
+// /rank/서울     -> 지역별 (v_region_books)
+// 강원·전북은 정보나루 지역 인기대출이 비어 있어 뺀다 (App.jsx REGION_NO_DATA). App.jsx RANK_AGES·RANK_REGIONS와 같게 유지.
+const RANK_AGES = [['10대', '10', '10대'], ['20대', '20', '20대'], ['30대', '30', '30대'], ['40대', '40', '40대'], ['50대', '50', '50대'], ['60대', '60', '60대 이상']]
+const RANK_REGIONS = [['서울', '11'], ['경기', '31'], ['인천', '23'], ['부산', '21'], ['대구', '22'], ['광주', '24'], ['대전', '25'], ['울산', '26'], ['세종', '29'], ['충북', '33'], ['충남', '34'], ['전남', '36'], ['경북', '37'], ['경남', '38'], ['제주', '39']]
+const SHOW = 30 // 로봇용 본문에 넣는 권 수
+
+const rankLinks = () =>
+  `<p style="margin:0">${RANK_AGES.map(([s]) => `<a href="/rank/${encodeURIComponent(s)}">${s}</a>`).join(' · ')}</p>` +
+  `<p style="margin:6px 0 0">${RANK_REGIONS.map(([s]) => `<a href="/rank/${encodeURIComponent(s)}">${s}</a>`).join(' · ')}</p>`
+const dotDate = (d) => (d ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : '')
+
+async function rankPage(slug) {
+  const wrap = (inner) => `<article style="padding:24px 20px;font-family:'Noto Sans KR',sans-serif;line-height:1.6">${inner}</article>`
+  if (!slug) {
+    const title = '연령별·지역별 도서관 인기 책 순위 | 책콕'
+    const description = '10대부터 60대 이상까지 연령별, 서울·경기·부산 등 시도별로 요즘 공공도서관에서 많이 빌린 책 순위를 매일 새로 모아 보여 드려요.'
+    const body = wrap(`<h1 style="font-size:24px;margin:0 0 8px">연령별·지역별 인기 책 순위</h1><p style="margin:0 0 12px;color:#6b7684">${esc(description)}</p>${rankLinks()}`)
+    return { title, description, url: `${SITE}/rank`, image: null, jsonld: null, body }
+  }
+  const age = RANK_AGES.find(([s]) => s === slug)
+  const region = RANK_REGIONS.find(([s]) => s === slug)
+  if (!age && !region) return { notFound: true }
+
+  let rows = []
+  let date = null
+  if (age) {
+    // 그날 시간 초과로 빠진 연령이 있어도 그 연령의 가장 최근 날짜를 쓴다
+    const d = await sb(`demo_popular?age_group=eq.${age[1]}&gender=eq.all&select=snapshot_date,rank,loan_count,isbn13&order=snapshot_date.desc,rank.asc&limit=100`)
+    if (!Array.isArray(d)) return null
+    date = d[0]?.snapshot_date || null
+    const cur = d.filter((r) => r.snapshot_date === date)
+    const names = cur.length ? await sb(`books?isbn13=in.(${cur.map((r) => r.isbn13).join(',')})&select=isbn13,title,author`) : []
+    const by = new Map((names || []).map((b) => [b.isbn13, b]))
+    rows = cur.filter((r) => by.has(r.isbn13)).map((r) => ({ ...by.get(r.isbn13), rank: r.rank, note: r.loan_count ? `대출 ${r.loan_count}회` : '' }))
+  } else {
+    const d = await sb(`v_region_books?region=eq.${region[1]}&select=isbn13,rank,rank_diff,new_entry,snapshot_date,title,author&order=rank.asc&limit=100`)
+    if (!Array.isArray(d)) return null
+    date = d[0]?.snapshot_date || null
+    rows = d.map((r) => ({ ...r, note: r.new_entry ? '새로 진입' : r.rank_diff > 0 ? `${r.rank_diff}계단 오름` : '' }))
+  }
+  const who = age ? `${age[2]}` : `${region[0]} 지역`
+  const h1 = age ? `${age[2]}${age[2].endsWith('상') ? '이' : '가'} 요즘 도서관에서 많이 빌린 책` : `${region[0]} 도서관에서 요즘 많이 빌린 책`
+  const top = rows.slice(0, 3).map((r) => `『${shortTitle(r.title)}』`).join(', ')
+  const title = `${age ? age[2] : region[0]} 인기 책 순위 TOP 100 — 요즘 도서관에서 많이 빌린 책 | 책콕`
+  const description = clip(
+    rows.length
+      ? `${who} 공공도서관 인기대출 순위${date ? ` (${dotDate(date)} 기준)` : ''}. 1위 ${top}. 순위·대출 추이와 내 도서관 소장 여부를 책콕에서 확인하세요.`
+      : `${who} 공공도서관 인기대출 순위를 책콕에서 확인하세요.`,
+    120,
+  )
+  const url = `${SITE}/rank/${encodeURIComponent(slug)}`
+  const jsonld = {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: h1,
+    url,
+    numberOfItems: Math.min(rows.length, SHOW),
+    itemListElement: rows.slice(0, SHOW).map((r, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE}/book/${r.isbn13}`, name: shortTitle(r.title) })),
+  }
+  const list = rows
+    .slice(0, SHOW)
+    .map((r) => `<li><a href="/book/${esc(r.isbn13)}">${esc(shortTitle(r.title))}</a>${r.author ? ' · ' + esc(cleanAuthor(r.author)) : ''}${r.note ? ` <small>(${esc(r.note)})</small>` : ''}</li>`)
+    .join('')
+  const body = wrap(
+    `<h1 style="font-size:24px;margin:0 0 8px">${esc(h1)}</h1>` +
+      `<p style="margin:0;color:#6b7684">${esc(description)}</p>` +
+      (list ? `<ol style="margin:14px 0 0;padding-left:22px">${list}</ol>` : '') +
+      `<section style="margin-top:18px"><h2 style="font-size:17px;margin:0 0 6px">다른 순위 보기</h2>${rankLinks()}</section>` +
+      `<p style="margin:18px 0 0;color:#6b7684;font-size:13px">자료: 도서관 정보나루 ${age ? '연령별' : '지역별'} 인기대출 · <a href="/">책콕 홈</a> · <a href="/rank">모든 순위</a></p>`,
+  )
+  return { title, description, url, image: null, jsonld, body }
+}
+
 export default async function handler(req, res) {
   const host = req.headers['x-forwarded-host'] || req.headers.host
   let html
@@ -189,6 +265,7 @@ export default async function handler(req, res) {
   try {
     if (type === 'book' && /^\d{10,13}$/.test(id)) meta = await bookPage(id)
     else if (type === 'keyword' && id.length > 0 && id.length <= 30) meta = await keywordPage(id)
+    else if (type === 'rank' && id.length <= 10) meta = await rankPage(id)
   } catch (_e) {
     meta = null // 데이터를 못 읽어도 화면은 그대로 뜨게
   }
@@ -197,7 +274,14 @@ export default async function handler(req, res) {
   // 2026-12-07 Search Console: 자료를 못 읽은 책 페이지가 index.html의 대표 주소(/)를 그대로 달고 나가
   // '적절한 표준 태그가 포함된 대체 페이지'로 빠지고, 책콕에 없는 책은 빈 화면이라 'Soft 404'가 됐다.
   // → 대표 주소는 항상 요청한 주소로, 책콕에 없는 책은 404 + noindex (사람에겐 화면이 그대로 뜬다)
-  const self = type === 'book' && /^\d{10,13}$/.test(id) ? `${SITE}/book/${id}` : type === 'keyword' && id ? `${SITE}/keyword/${encodeURIComponent(id)}` : null
+  const self =
+    type === 'book' && /^\d{10,13}$/.test(id)
+      ? `${SITE}/book/${id}`
+      : type === 'keyword' && id
+        ? `${SITE}/keyword/${encodeURIComponent(id)}`
+        : type === 'rank'
+          ? `${SITE}/rank${id ? '/' + encodeURIComponent(id) : ''}`
+          : null
   if (self) html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${self}$2`).replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${self}$2`)
   if (meta?.notFound) {
     res.statusCode = 404
