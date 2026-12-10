@@ -35,4 +35,5 @@
 
 ## 오라클 VM 주의
 - Always Free VM은 7일 동안 CPU(95%)·네트워크 사용률이 20% 미만이면 회수될 수 있다(오라클 문서 'Reclamation of Idle Compute Instances').
+  조건이 모두 참일 때만 유휴(12/10 원문 확인) → `scripts/oracle_keepalive.sh install`(VM에서, 매시 12분 CPU)로 막음.
   회수되면 IP가 바뀌어 정보나루에 다시 등록해야 함. 점검: Actions '중계 서버 점검 (수동)'(proxytest.yml).
