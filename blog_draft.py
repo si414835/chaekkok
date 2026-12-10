@@ -159,6 +159,14 @@ def pick_books(day):
             books[b["isbn13"]] = b
         for u in supabase.table("book_usage").select("isbn13,keywords,loan_grps,loan_history,co_loan").in_("isbn13", ids[i:i + 150]).execute().data or []:
             usage[u["isbn13"]] = u
+    # (12-10) 함께 빌린 책 목록은 books에 있는 책이면 isbn13만 저장한다(DB 용량) → 이름을 books에서 붙인다
+    bare = list({c["isbn13"] for u in usage.values() for c in (u.get("co_loan") or [])[:10] if c.get("isbn13") and not c.get("title")})
+    names = {}
+    for i in range(0, len(bare), 150):
+        for x in supabase.table("books").select("isbn13,title").in_("isbn13", bare[i:i + 150]).execute().data or []:
+            names[x["isbn13"]] = x["title"]
+    for u in usage.values():
+        u["co_loan"] = [c if c.get("title") else {**c, "title": names.get(c.get("isbn13"))} for c in (u.get("co_loan") or [])]
     cands = []
     for r in rows:
         b, u = books.get(r["isbn13"]), usage.get(r["isbn13"])

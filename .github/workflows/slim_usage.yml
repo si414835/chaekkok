@@ -1,0 +1,54 @@
+name: 이용분석 표 줄이기 (한 번만)
+
+# 2026-12-10 DB 465MB → book_usage 추천 목록 줄이기 (supabase/sql/slim_usage.sql, scripts/slim_usage.py)
+# 1) mode=dump: 백업을 산출물(book_usage-backup)로 남김 → 2) SQL로 truncate → 3) mode=restore run_id=<1의 실행 번호>
+# 수집(04~10시, 13·20시 보충)과 겹치지 않게 돌린다.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dump 또는 restore'
+        required: true
+      run_id:
+        description: 'restore일 때 백업을 만든 실행 번호'
+        required: false
+        default: ''
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  slim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install supabase
+      - name: 백업 받아 오기
+        if: inputs.mode == 'restore'
+        uses: actions/download-artifact@v4
+        with:
+          name: book_usage-backup
+          path: backup
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: 실행
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: python scripts/slim_usage.py ${{ inputs.mode }}
+      - name: 백업 남기기
+        if: inputs.mode == 'dump'
+        uses: actions/upload-artifact@v4
+        with:
+          name: book_usage-backup
+          path: backup/book_usage.jsonl.gz
+          retention-days: 30

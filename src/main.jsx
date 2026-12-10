@@ -9,7 +9,11 @@ import { inject } from '@vercel/analytics'
 document.documentElement.style.zoom = ''
 
 // Vercel Web Analytics: 방문 수·많이 본 페이지 (쿠키 없이 집계, 주소가 바뀔 때마다 자동으로 셈)
-inject()
+// (12-10) 구글 로봇이 책 상세를 하루 수만 쪽 그리며 이벤트를 다 써서 12/6 밤부터 기록이 멈췄다 → 로봇은 보내지 않는다
+// (App.jsx IS_BOT과 같은 기준)
+const BOT_UA = /bot|crawl|spider|slurp|yeti|daum|bingpreview|facebookexternalhit|headlesschrome|lighthouse|google-inspectiontool|googleother|mediapartners|feedfetcher|google-read-aloud|duplexweb|petalbot/i
+const isBot = BOT_UA.test(navigator.userAgent || '') || navigator.webdriver === true
+inject({ beforeSend: (event) => (isBot ? null : event) })
 
 // (2026-11-24, 11-27 보강) 배포가 바뀌는 순간에 들어오거나 css 요청이 한 번 끊기면 화면 꾸밈(css) 파일만 못 받아
 // 글자만 나올 때가 있다. 예전에는 'load' 뒤 10분에 한 번만 새로 고쳐서, 그 안에 또 나면 글자 화면이 그대로 남았다(11-27).

@@ -715,7 +715,7 @@ def parse_usage(data):
                 for k in items("keywords", "keyword") if k.get("word")][:20]
     def book_list(key):
         return [{"isbn13": b.get("isbn13"), "title": (b.get("bookname") or "").strip(),
-                 "author": b.get("authors"), "publisher": b.get("publisher")}
+                 "author": b.get("authors")}  # 출판사는 안 씀(12-10). books에 있는 책은 DB 트리거가 isbn13만 남김
                 for b in items(key, "book") if b.get("bookname")][:10]
 
     co_loan = book_list("coLoanBooks")

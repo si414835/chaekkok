@@ -98,6 +98,15 @@ async function bookPage(isbn) {
   const grp = (u.loan_grps || []).slice().sort((x, y) => (y.loanCnt || 0) - (x.loanCnt || 0))[0]
   const topGroup = grp?.age ? `${grp.age}${grp.gender ? ' ' + grp.gender : ''}` : ''
   const words = [...new Set((u.keywords || []).map((k) => String(k.word || '').trim()))].filter((w) => w.length > 1 && w.length <= 12 && !TAG_SKIP.has(w) && w !== shortTitle(b.title)).slice(0, 8)
+  // (12-10) 추천 목록은 books에 있는 책이면 isbn13만 저장한다(DB 용량) → 이름·저자를 books에서 한 번에 붙인다
+  const bare = [...new Set([...(u.co_loan || []).slice(0, 10), ...(u.mania_rec || []).slice(0, 10)].filter((c) => c?.isbn13 && !c.title).map((c) => c.isbn13))]
+  if (bare.length) {
+    const names = await sb(`books?isbn13=in.(${bare.map(encodeURIComponent).join(',')})&select=isbn13,title,author`)
+    const byIsbn = new Map((names || []).map((r) => [r.isbn13, r]))
+    const fill = (list) => (list || []).map((c) => (c?.title || !byIsbn.has(c?.isbn13) ? c : { ...byIsbn.get(c.isbn13), ...c, title: byIsbn.get(c.isbn13).title }))
+    u.co_loan = fill(u.co_loan)
+    u.mania_rec = fill(u.mania_rec)
+  }
   const seen = new Set([shortTitle(b.title)])
   const pickBooks = (list, n) =>
     (list || []).filter((c) => c?.isbn13 && c.isbn13 !== isbn && c.title && !seen.has(shortTitle(c.title)) && seen.add(shortTitle(c.title))).slice(0, n)
