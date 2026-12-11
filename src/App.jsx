@@ -183,6 +183,18 @@ function snapSet(key, v) {
     /* 저장 공간이 꽉 찼거나 막힌 환경 */
   }
 }
+// 서버 캐시(api/snap.js, 30분)에서 첫 화면 자료를 받는다. 실패하면 null → 예전처럼 Supabase에서 바로 받는다.
+// (2026-12-11: 방문마다 DB에 10여 개 쿼리를 보내던 것을 줄임)
+async function snapLoad(name) {
+  try {
+    const res = await fetch(`/api/snap?name=${name}`, { signal: AbortSignal.timeout(8000) })
+    if (!res.ok) return null
+    const j = await res.json()
+    return j && j.data != null ? j.data : null
+  } catch {
+    return null
+  }
+}
 const snapLabel = (at) => {
   const d = new Date(at)
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
@@ -5994,7 +6006,7 @@ function mapRow(r) {
   }
 }
 
-function useFeed() {
+function useFeed(enabled = true) {
   const [state, setState] = useState(() => {
     const c = IS_BOT ? null : snapGet('feed')
     if (c) return { feed: c.v, loading: false, error: null, stale: null, cachedAt: c.at }
@@ -6007,9 +6019,12 @@ function useFeed() {
     async function run() {
       // v_feed는 탭마다 '올바른 날짜'의 데이터만 준다. 한 번에 최대 1,000건이라 탭별로 나눠 받는다.
       const types = ['composite', 'rising', 'popular', 'recommended']
+      // 먼저 서버 캐시에서 (api/snap.js가 같은 쿼리를 30분마다 한 번 돌린다)
+      const snap = await snapLoad('feed')
+      if (off) return
       // 역주행은 따로 받는다 (실패해도 다른 탭은 그대로 보여준다)
-      const comebackReq = supabase.from('v_comeback').select('*').order('momentum', { ascending: false }).limit(300)
-      const res = await Promise.all(
+      const comebackReq = snap ? Promise.resolve({ data: snap.comeback }) : supabase.from('v_comeback').select('*').order('momentum', { ascending: false }).limit(300)
+      const res = snap ? types.map((t) => ({ data: snap[t], error: null })) : await Promise.all(
         types.map((t) => {
           let q = supabase.from('v_feed').select('*').eq('trend_type', t)
           // 분야별 인기대출은 200위까지 모으지만 화면에는 분야마다 60위까지만 받는다 (한 번에 1,000건 제한)
@@ -6050,6 +6065,11 @@ function useFeed() {
         snapSet('feed', lite)
       }
     }
+    if (!enabled) {
+      clearTimeout(slow)
+      setState((s) => (s.loading ? { ...s, loading: false } : s))
+      return () => {}
+    }
     run()
       .catch(() => setState((s) => (s.cachedAt ? { ...s, loading: false, stale: snapLabel(s.cachedAt) } : { ...s, loading: false, error: 'network' })))
       .finally(() => clearTimeout(slow))
@@ -6057,7 +6077,7 @@ function useFeed() {
       off = true
       clearTimeout(slow)
     }
-  }, [])
+  }, [enabled])
   return state
 }
 
@@ -6085,17 +6105,20 @@ function useIndex(feed) {
 // 홈 키워드: 정보나루 '이달의 키워드'에는 어린이 책이 섞여 있어서,
 // 어린이 책을 뺀 요즘 뜨는 책들의 키워드를 모은 v_home_keywords를 쓴다
 // 최신 트렌드 단계·이유 (작은 표라 한 번에 받음)
-function useBookStates() {
+function useBookStates(enabled = true) {
   const [map, setMap] = useState(() => {
     const c = IS_BOT ? null : snapGet('states')
     return c ? new Map(c.v.map((r) => [r.isbn13, r])) : new Map()
   })
   useEffect(() => {
     // 분야별 200위까지 모으면서 후보가 2천 권을 넘어, 1,000건씩 나눠 받는다
+    if (!enabled) return
     let off = false
     ;(async () => {
-      const all = []
-      for (let from = 0; from < 5000; from += 1000) {
+      const snap = await snapLoad('states')
+      if (off) return
+      const all = snap || []
+      for (let from = 0; !snap && from < 5000; from += 1000) {
         const { data, error } = await supabase
           .from('v_book_state_latest')
           .select('isbn13,snapshot_date,stage,reason,confidence,momentum,first_spotted,rank_now,cat,forecast')
@@ -6113,14 +6136,20 @@ function useBookStates() {
     return () => {
       off = true
     }
-  }, [])
+  }, [enabled])
   return map
 }
 
 function useHome() {
   const [d, setD] = useState(() => snapGet('home')?.v || { upcoming: [], hitStats: null })
   useEffect(() => {
-    Promise.all([
+    snapLoad('home').then((v) => {
+      if (v) {
+        setD(v)
+        if (!IS_BOT) snapSet('home', v)
+        return
+      }
+      return Promise.all([
       supabase.from('v_upcoming').select('*').order('publish_date', { ascending: true }).limit(20),
       supabase.from('v_hit_stats').select('*').maybeSingle(),
       supabase.from('hit_baseline').select('*').maybeSingle(),
@@ -6130,6 +6159,7 @@ function useHome() {
       setD(v)
       if (!IS_BOT) snapSet('home', v)
     })
+    })
   }, [])
   return d
 }
@@ -6137,11 +6167,8 @@ function useHome() {
 function useKeywords() {
   const [kw, setKw] = useState(() => snapGet('keywords')?.v || null)
   useEffect(() => {
-    supabase
-      .from('v_home_keywords')
-      .select('word,books,rank')
-      .order('rank', { ascending: true })
-      .limit(10)
+    snapLoad('keywords')
+      .then((words) => words ? { data: words } : supabase.from('v_home_keywords').select('word,books,rank').order('rank', { ascending: true }).limit(10))
       .then(({ data }) => {
         if (!data || data.length === 0) return
         const v = { monthLabel: `${today.getMonth() + 1}월`, words: data }
@@ -6184,10 +6211,12 @@ export default function App() {
     const names = { trend: '트렌드 순위', wish: '콕한 책', my: '마이', alerts: '알림', hits: '적중 기록', search: '검색' }
     setPageMeta(names[route.name] ? `${names[route.name]} | 책콕` : DEFAULT_TITLE, window.location.pathname)
   }, [route.name, route.param])
-  const { feed, loading, error, stale } = useFeed()
+  // 로봇이 책·키워드·도서관 페이지를 그릴 때는 트렌드 목록 전체(약 1MB)를 받지 않는다 (그 페이지는 자기 자료만 받는다)
+  const full = !(IS_BOT && ['book', 'keyword', 'library', 'about'].includes(route.name))
+  const { feed, loading, error, stale } = useFeed(full)
   const index = useIndex(feed)
   const keywords = useKeywords()
-  const states = useBookStates()
+  const states = useBookStates(full)
   const home = useHome()
   const [prefs, setPrefs] = useStored('chaekkok.prefs', { on: false, age: '20', gender: 'all' })
   const [interests, setInterests] = useStored('chaekkok.interests', [])
