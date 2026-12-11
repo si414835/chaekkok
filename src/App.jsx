@@ -3305,6 +3305,49 @@ function NextReads({ isbn, co, coverOf, recs, words }) {
 }
 
 // 넓은 화면에서는 상세를 왼쪽·오른쪽 칸으로 묶고, 폰에서는 그대로 이어 붙인다
+// 우리 동네 몇 등 (2026-12-11): 시도별 인기대출 100위 안에 든 지역과 순위. 내 지역은 맨 앞에.
+// 자료: v_region_books (지역마다 최신 날짜, ▲는 일주일 전보다 오른 계단). 로봇에겐 부르지 않는다(DB 지키기).
+function RegionRank({ isbn, libs }) {
+  const [region] = useStored('chaekkok.region', regionOfAddr(libs?.[0]?.address))
+  const [rows, setRows] = useState(null)
+  useEffect(() => {
+    if (IS_BOT) return
+    let off = false
+    setRows(null)
+    supabase
+      .from('v_region_books')
+      .select('region,rank,rank_diff,new_entry,region_total,snapshot_date')
+      .eq('isbn13', isbn)
+      .then(({ data }) => !off && setRows(data || []))
+    return () => {
+      off = true
+    }
+  }, [isbn])
+  if (!rows || rows.length === 0) return null
+  const nameOf = (c) => REGION_LIST.find(([k]) => k === c)?.[1] || c
+  const list = rows.slice().sort((a, b) => (a.region === region ? -1 : b.region === region ? 1 : a.rank - b.rank))
+  const mine = rows.find((r) => r.region === region)
+  const total = rows[0].region_total || RANK_REGIONS.length
+  const d = rows[0].snapshot_date
+  return (
+    <section className="card regionrank">
+      <h2 className="h3">{mine ? `${nameOf(region)}에서는 ${mine.rank}위` : '우리 동네에서는 몇 등?'}</h2>
+      <p className="sub small">
+        시도별 공공도서관 인기대출 100위 기준 · {total}곳 중 {rows.length}곳에서 순위권
+        {d ? ` · ${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : ''}
+        {!mine && region ? ` · ${nameOf(region)}${(nameOf(region).charCodeAt(nameOf(region).length - 1) - 0xac00) % 28 ? '은' : '는'} 100위 밖` : ''}
+      </p>
+      <div className="chips chips--wrap" style={{ marginTop: 8 }}>
+        {list.map((r) => (
+          <a key={r.region} className={`chip${r.region === region ? ' is-on' : ''}`} href={rankHref(nameOf(r.region))}>
+            {nameOf(r.region)} {r.rank}위{r.new_entry ? ' NEW' : r.rank_diff > 0 ? ` ▲${r.rank_diff}` : ''}
+          </a>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function DetailSide({ wide, children }) {
   return wide ? <div className="detail__side">{children}</div> : children
 }
@@ -3609,6 +3652,8 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
             )
           })()}
           {!hasData && !loading && <p className="pd__fine">정보나루에 이 책의 월별 대출·이용자 기록이 아직 없어요.</p>}
+
+          <RegionRank isbn={book.isbn13} libs={libs} />
 
           <NextReads isbn={book.isbn13} co={co} recs={recs} words={keywords.map((k) => k.word)} coverOf={(c) => c.cover_url || coCovers[c.isbn13] || index.get(c.isbn13)?.cover_url} />
 
