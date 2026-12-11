@@ -4848,9 +4848,43 @@ function RankLinks({ current }) {
   )
 }
 
+// 주간 순위 보관 (rank_weekly, 2026-12-11): 월~일을 한 주로, 그 주 마지막 자료. 주소 ?w=월요일 날짜
+const weekLabel = (ws) => {
+  const a = new Date(ws + 'T00:00:00Z')
+  const b = new Date(a.getTime() + 6 * 86400000)
+  return `${a.getUTCMonth() + 1}월 ${a.getUTCDate()}일~${b.getUTCMonth() + 1}월 ${b.getUTCDate()}일`
+}
+const thisMonday = () => {
+  const d = new Date(Date.now() + 9 * 3600 * 1000) // 한국 날짜
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
+  return d.toISOString().slice(0, 10)
+}
+const minusWeek = (ws) => new Date(new Date(ws + 'T00:00:00Z').getTime() - 7 * 86400000).toISOString().slice(0, 10)
+
 function RankPage({ slug }) {
   const age = RANK_AGES.find((a) => a.slug === slug)
   const region = RANK_REGIONS.find((r) => r.slug === slug)
+  const wq = new URLSearchParams(window.location.search).get('w')
+  const week = wq && /^\d{4}-\d{2}-\d{2}$/.test(wq) ? wq : null
+  const wkind = age ? 'age' : 'region'
+  const wkey = age ? age.age : region?.code
+  const [weeks, setWeeks] = useState([])
+  useEffect(() => {
+    if (!age && !region) return
+    let off = false
+    supabase
+      .from('rank_weekly')
+      .select('week_start')
+      .eq('kind', wkind)
+      .eq('key', wkey)
+      .lt('week_start', thisMonday())
+      .order('week_start', { ascending: false })
+      .limit(12)
+      .then(({ data }) => !off && setWeeks((data || []).map((r) => r.week_start)))
+    return () => {
+      off = true
+    }
+  }, [slug]) // eslint-disable-line react-hooks/exhaustive-deps
   const [res, setRes] = useState({ loading: true, list: [], date: null, error: null })
   const head = !slug ? '연령별·지역별 인기 책 순위' : age ? `${age.label}${age.label.endsWith('상') ? '이' : '가'} 요즘 많이 빌린 책` : region ? `${region.label} 도서관 인기 책` : '순위를 찾지 못했어요'
   useEffect(() => {
@@ -4861,6 +4895,41 @@ function RankPage({ slug }) {
     let off = false
     setRes({ loading: true, list: [], date: null, error: null })
     async function run() {
+      if (week) {
+        // 지난 주 순위: 그 주와 그 전 주를 같이 받아 계단 변화를 붙인다
+        const { data, error } = await supabase
+          .from('rank_weekly')
+          .select('week_start,snapshot_date,isbn13s,ranks,loans')
+          .eq('kind', wkind)
+          .eq('key', wkey)
+          .in('week_start', [week, minusWeek(week)])
+        if (off) return
+        if (error) return setRes({ loading: false, list: [], date: null, error: error.message })
+        const cur = (data || []).find((r) => r.week_start === week)
+        const prev = (data || []).find((r) => r.week_start !== week)
+        if (!cur) return setRes({ loading: false, list: [], date: null, error: null })
+        const before = new Map((prev?.isbn13s || []).map((x, i) => [x, prev.ranks[i]]))
+        const b = await supabase.from('books').select('isbn13,title,author,cover_url,class_name').in('isbn13', cur.isbn13s)
+        if (off) return
+        const by = new Map((b.data || []).map((x) => [x.isbn13, x]))
+        const list = cur.isbn13s
+          .map((isbn, i) => {
+            const x = by.get(isbn)
+            if (!x) return null
+            const rank = cur.ranks[i]
+            const p = before.get(isbn)
+            const diff = p != null ? p - rank : null
+            return {
+              ...x,
+              rank,
+              categoryLabel: categoryLabel(x.class_name),
+              value: prev && p == null ? 'NEW' : diff > 0 ? `▲${diff}` : '',
+              tone: prev && p == null ? 'accent' : diff > 0 ? 'up' : null,
+            }
+          })
+          .filter(Boolean)
+        return setRes({ loading: false, list, date: cur.snapshot_date, error: null })
+      }
       if (age) {
         // 그날 시간 초과로 빠진 연령이 있어도 그 연령의 가장 최근 날짜를 쓴다
         const { data, error } = await supabase
@@ -4923,7 +4992,9 @@ function RankPage({ slug }) {
         <Eyebrow>RANKING</Eyebrow>
         <h1 className="h1 display">{head}</h1>
         <span className="sub">
-          {!slug
+          {week && (age || region)
+            ? `${weekLabel(week)} 주간 순위${dateLabel ? ' · ' + dateLabel : ''} · ▲는 그 전 주보다 오른 계단`
+            : !slug
             ? '공공도서관 인기대출 순위를 연령별·지역별로 모았어요. 매일 새로 바뀌어요.'
             : age
               ? `전국 공공도서관 ${age.label} 인기대출 100위${dateLabel ? ' · ' + dateLabel : ''}`
@@ -4933,6 +5004,18 @@ function RankPage({ slug }) {
         </span>
       </header>
       <div className="stack">
+        {(age || region) && weeks.length > 0 && (
+          <div className="chips chips--wrap">
+            <a className={`chip${!week ? ' is-on' : ''}`} href={rankHref(slug)}>
+              최신
+            </a>
+            {weeks.map((w) => (
+              <a key={w} className={`chip${week === w ? ' is-on' : ''}`} href={`${rankHref(slug)}?w=${w}`}>
+                {weekLabel(w)}
+              </a>
+            ))}
+          </div>
+        )}
         {(age || region) && (
           <section className="card card--list">
             {res.loading && <Loading />}
@@ -6339,7 +6422,7 @@ export default function App() {
         {route.name === 'wish' && <Wish wish={wish} index={index} toggleWish={toggleWish} hits={hits} alertState={alertState} push={push} base={home.hitStats?.base} />}
         {route.name === 'search' && <Search key={window.location.search} />}
         {route.name === 'keyword' && route.param && <KeywordPage word={route.param} index={index} />}
-        {route.name === 'rank' && <RankPage key={route.param || ''} slug={route.param} />}
+        {route.name === 'rank' && <RankPage key={(route.param || '') + window.location.search} slug={route.param} />}
         {route.name === 'about' && <AboutPage />}
         {route.name === 'alerts' && <Alerts alerts={alertState.alerts} markRead={alertState.markRead} clear={alertState.clear} />}
         {route.name === 'my' && <My prefs={prefs} interests={interests} setInterests={setInterests} onOpenFilter={() => setSheet(true)} libs={libs} setLibs={setLibs} onPickLibrary={() => setLibPicker(true)} alertState={alertState} push={push} wish={wish} hits={hits} />}
