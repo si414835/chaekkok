@@ -40,7 +40,9 @@
 - gh CLI 설치·로그인(si414835, repo·workflow 권한). Actions 수동 실행·로그 보기 가능.
 - 비슷한 사이트 조사(책몇등·도서위키·일록·랭킹북스·bookmarking + Hardcover·교보·밀리) → 개선안 6개 중 1번 완료:
   연령·지역별 순위 페이지 `/rank`, `/rank/20대`…`/rank/60대`, `/rank/서울`…(강원·전북 제외 15곳). 서버 렌더 `api/page.js rankPage`, 화면 `App.jsx RankPage`, sitemap 22개 추가.
-  남은 개선안: ②계산 방법·자주 묻는 질문 페이지 ③공개 화면을 JSON 파일로(DB 안 거치게) ④책 상세 '우리 동네 몇 등' ⑤주간 순위 보관.
+- 2번 완료: 계산 방법·자주 묻는 질문 `/about`. 글은 `src/about.js` 한 곳(화면 AboutPage·로봇용 aboutPage가 같이 씀).
+  **가중치를 다시 맞추면(refit_weights.py → score_config) about.js의 SCORE_PARTS·SCORE_NOTE도 고칠 것.** 마이 화면의 옛 설명(사서 추천·검색 5점)은 지금 값(0점)으로 고침.
+  남은 개선안: ③공개 화면을 JSON 파일로(DB 안 거치게) ④책 상세 '우리 동네 몇 등' ⑤주간 순위 보관.
 
 ## 할 일 후보
 - 블로그 초안 보완 (승환님이 내용 알려 주기로 함).
