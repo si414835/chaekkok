@@ -42,7 +42,11 @@
   연령·지역별 순위 페이지 `/rank`, `/rank/20대`…`/rank/60대`, `/rank/서울`…(강원·전북 제외 15곳). 서버 렌더 `api/page.js rankPage`, 화면 `App.jsx RankPage`, sitemap 22개 추가.
 - 2번 완료: 계산 방법·자주 묻는 질문 `/about`. 글은 `src/about.js` 한 곳(화면 AboutPage·로봇용 aboutPage가 같이 씀).
   **가중치를 다시 맞추면(refit_weights.py → score_config) about.js의 SCORE_PARTS·SCORE_NOTE도 고칠 것.** 마이 화면의 옛 설명(사서 추천·검색 5점)은 지금 값(0점)으로 고침.
-  남은 개선안: ③공개 화면을 JSON 파일로(DB 안 거치게) ④책 상세 '우리 동네 몇 등' ⑤주간 순위 보관.
+- 3번 완료: 첫 화면 자료(feed·states·home·keywords)를 `api/snap.js`(Vercel 캐시 30분 + stale-while-revalidate)로.
+  트렌드 화면은 Supabase 직접 호출 0건 확인(12/11). 캐시 실패 시 화면이 예전처럼 Supabase에서 바로 받음.
+  로봇이 책·키워드·도서관·about을 그릴 때는 트렌드 목록 전체를 안 받음. 홈의 지역 지도·취향 패널(v_region_books·v_region_map·taste_top)은 아직 직접 호출.
+  수집 직후 화면 반영이 최대 30분 늦을 수 있음(정상).
+  남은 개선안: ④책 상세 '우리 동네 몇 등' ⑤주간 순위 보관.
 
 ## 할 일 후보
 - 블로그 초안 보완 (승환님이 내용 알려 주기로 함).
