@@ -10,6 +10,10 @@
       "destination": "/api/page?type=keyword&id=:word"
     },
     {
+      "source": "/about",
+      "destination": "/api/page?type=about"
+    },
+    {
       "source": "/rank",
       "destination": "/api/page?type=rank&id="
     },

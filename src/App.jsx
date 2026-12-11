@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
+import { STAGE_GUIDE, STAGE_ORDER_NOTE, SCORE_PARTS, SCORE_NOTE, CONFIDENCE_TEXT, FAQ } from './about.js'
 
 /* ================= 설정 ================= */
 
@@ -189,7 +190,7 @@ const snapLabel = (at) => {
 
 // 화면 주소: /  /trend/탭  /book/ISBN  /keyword/단어  /rank/20대·서울  /wish  /my  /alerts  /hits  /search
 // (책·키워드 주소는 검색 로봇이 각각 다른 페이지로 읽을 수 있게 #이 없는 진짜 주소로 쓴다)
-const ROUTES = ['trend', 'book', 'keyword', 'wish', 'my', 'alerts', 'hits', 'search', 'library', 'draft', 'taste', 'rank']
+const ROUTES = ['trend', 'book', 'keyword', 'wish', 'my', 'alerts', 'hits', 'search', 'library', 'draft', 'taste', 'rank', 'about']
 function parsePath() {
   // 예전 주소(#/book/…)로 들어오면 새 주소로 바꿔 준다 (공유된 링크·알림 호환)
   if (window.location.hash.startsWith('#/')) {
@@ -4888,7 +4889,90 @@ function RankPage({ slug }) {
         <section className="card">
           <RankLinks current={slug} />
         </section>
-        <p className="foot">자료: 도서관 정보나루 {age ? '연령별' : region ? '지역별' : ''} 인기대출 (공공도서관 대출 기록). 판매량이나 지금 빌릴 수 있는지와는 달라요.</p>
+        <p className="foot">자료: 도서관 정보나루 {age ? '연령별' : region ? '지역별' : ''} 인기대출 (공공도서관 대출 기록). 판매량이나 지금 빌릴 수 있는지와는 달라요. <a href="/about">계산 방법 보기</a></p>
+      </div>
+    </>
+  )
+}
+
+/* ================= 계산 방법·자주 묻는 질문 (2026-12-11) ================= */
+// 글은 src/about.js (로봇용 본문 api/page.js aboutPage와 같이 씀)
+function AboutPage() {
+  useEffect(() => setPageMeta('계산 방법·자주 묻는 질문 | 책콕', '/about'), [])
+  const back = () => (window.history.length > 1 ? window.history.back() : go('/'))
+  return (
+    <>
+      <header className="detail__bar">
+        <button className="iconbtn" onClick={back} aria-label="뒤로">
+          {Icon.back()}
+        </button>
+      </header>
+      <header className="pagehead pagehead--tight">
+        <Eyebrow>ABOUT</Eyebrow>
+        <h1 className="h1 display">계산 방법·자주 묻는 질문</h1>
+        <span className="sub">책콕 순위와 점수가 어떻게 만들어지는지 숨김없이 적어 둘게요.</span>
+      </header>
+      <div className="stack">
+        <section className="card">
+          <h2 className="h3">트렌드 단계</h2>
+          <p className="sub">책이 뜨기 시작해서 자리 잡기까지를 네 단계로 나눠요.</p>
+          <ol className="glossary">
+            {STAGE_GUIDE.map((g) => (
+              <li key={g.stage} className="glossary__item">
+                <span className="glossary__head">
+                  <StageBadge stage={g.stage} />
+                  <strong>{g.title}</strong>
+                </span>
+                <span className="glossary__text">{g.body}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="sub small">{STAGE_ORDER_NOTE}</p>
+        </section>
+        <section className="card">
+          <h2 className="h3">모멘텀 점수 (0~100점)</h2>
+          <p className="sub">책이 얼마나 빠르게 뜨고 있는지예요. 아래 항목 점수를 더해요.</p>
+          <div className="aboutscore">
+            {SCORE_PARTS.map(([name, pt, note]) => (
+              <div key={name} className="line line--static">
+                <span className="lib__info">
+                  <strong>{name}</strong>
+                  <span className="sub small">{note}</span>
+                </span>
+                <span className="num">최대 {pt}점</span>
+              </div>
+            ))}
+          </div>
+          <p className="sub small">{SCORE_NOTE}</p>
+        </section>
+        <section className="card">
+          <h2 className="h3">신뢰도</h2>
+          {CONFIDENCE_TEXT.map((t) => (
+            <p key={t.slice(0, 12)} className="sub">
+              {t}
+            </p>
+          ))}
+          <a className="line" href="/hits">
+            <span>책콕 적중 기록 보기</span>
+            <span className="line__chev">{Icon.chev()}</span>
+          </a>
+        </section>
+        <section className="card">
+          <h2 className="h3">자주 묻는 질문</h2>
+          {FAQ.map((f) => (
+            <div key={f.q} style={{ marginTop: 14 }}>
+              <strong>{f.q}</strong>
+              {f.a.map((t) => (
+                <p key={t.slice(0, 12)} className="sub">
+                  {t}
+                </p>
+              ))}
+            </div>
+          ))}
+        </section>
+        <section className="card">
+          <RankLinks />
+        </section>
       </div>
     </>
   )
@@ -5694,28 +5778,7 @@ function Wish({ wish, index, toggleWish, hits, alertState, push, base }) {
 
 /* ================= 마이 ================= */
 
-const STAGE_GUIDE = [
-  {
-    stage: '포착',
-    title: '뜨기 전에 먼저 잡은 신호',
-    body: '분야 인기대출 200위 안에서 순위가 오르기 시작했지만 아직 아래쪽 절반(100위 밖)에 있는 책이에요. 요즘 뜨는 작가의 신작이 곧 나올 때도 포착이에요.',
-  },
-  {
-    stage: '떠오름',
-    title: '순위가 오르기 시작',
-    body: '분야 인기대출 위쪽 절반(100위 안)에서 순위가 오르는 책이에요. 일주일 전보다 3계단 이상이면서 10% 이상 올랐거나, 지난주 목록에 없다가 새로 들어왔거나, 최근 7일 안에 전국 대출 급상승 목록에 오르면 붙어요.',
-  },
-  {
-    stage: '확산',
-    title: '여러 곳에서 함께 뜨는 중',
-    body: '순위가 오르는 중이면서 분야 상위 25%(50위 안)에 있고, 3개 이상 지역이나 3개 이상 연령·성별 인기 목록에 함께 오른 책이에요. 한 군데서만이 아니라 여기저기서 반응이 오는 단계예요.',
-  },
-  {
-    stage: '스테디',
-    title: '이미 자리 잡은 인기 책',
-    body: '최근 3주 동안 데이터가 모두 모인 날의 90% 이상을 분야 TOP10에 머문 책이에요. 새로 뜨는 책을 먼저 보여주려고 종합 순위에서는 빼고, 꾸준한 인기 탭에서 볼 수 있어요.',
-  },
-]
+// STAGE_GUIDE는 src/about.js (계산 방법 페이지와 같이 씀)
 
 function MyHits({ wish, hits }) {
   const list = wish.map((w) => ({ ...w, hit: hits.get(w.isbn13) }))
@@ -5795,16 +5858,19 @@ function My({ prefs, interests, setInterests, onOpenFilter, libs, setLibs, onPic
               </li>
             ))}
           </ol>
-          <span className="glossary__lead">
-            조건이 여러 개 맞으면 스테디 → 확산 → 떠오름 → 포착 순서로 먼저 맞는 단계 하나만 붙어요. 아무 조건에도 맞지 않으면 단계 없이 보여요.
-          </span>
+          <span className="glossary__lead">{STAGE_ORDER_NOTE}</span>
         </>
       ),
     },
     {
       id: 'score',
       label: '모멘텀 점수와 신뢰도는 뭔가요?',
-      body: '모멘텀은 책이 얼마나 빠르게 뜨고 있는지를 0~100점으로 나타낸 점수예요. 과거 기록에서 2주 뒤 순위가 실제로 크게 오른 책에 많았던 신호일수록 점수를 많이 줘요. 지금은 새로 진입(27점)과 순위가 오른 비율(23점)이 가장 크고, 올해 출간·전국 대출 급상승·유튜브 언급·사서 추천·여러 지역·연령 인기·검색 관심을 더해요. 이미 TOP10에 오래 머문 책은 점수를 덜 받아요. 신뢰도는 예보 확률로 정해요. 과거에 같은 점수대였던 책이 2주 뒤 실제로 크게 오른 비율이 30% 이상이면 높음, 12% 이상이면 보통, 그 아래면 낮음이에요. 예보가 없는 TOP10 안쪽 책은 서로 다른 근거가 몇 개 겹치는지로 정하고(① 순위 20% 이상 상승 ② 새로 진입 ③ 전국 급상승 ④ 3곳 이상 지역 또는 3개 이상 연령·성별 목록 ⑤ 사서 추천·유튜브·검색 급증 중 1개면 낮음, 2개면 보통, 3개 이상이면 높음), 스테디는 10일 넘게 지켜본 책이면 높음이에요. 단계와 신뢰도가 실제로 얼마나 맞았는지는 적중 기록에서 볼 수 있어요.',
+      body: (
+        <>
+          모멘텀은 책이 얼마나 빠르게 뜨고 있는지를 0~100점으로 나타낸 점수예요. 순위 상승({SCORE_PARTS[0][1]}점)과 새로 진입({SCORE_PARTS[1][1]}점)이 가장 크고, 올해 출간·전국 급상승·유튜브 언급·여러 지역·연령 인기를 더해요. 신뢰도는 같은 점수대 책이 2주 뒤 실제로 오른 비율로 정해요.{' '}
+          <a href="/about">계산 방법 자세히 보기 →</a>
+        </>
+      ),,
     },
     {
       id: 'source',
@@ -5858,6 +5924,10 @@ function My({ prefs, interests, setInterests, onOpenFilter, libs, setLibs, onPic
         <section className="card">
           <a className="line" href="/hits">
             <span>책콕 적중 기록</span>
+            <span className="line__chev">{Icon.chev()}</span>
+          </a>
+          <a className="line" href="/about">
+            <span>계산 방법·자주 묻는 질문</span>
             <span className="line__chev">{Icon.chev()}</span>
           </a>
           {infos.map((it) => (
@@ -6110,7 +6180,7 @@ function useDemo(prefs) {
 export default function App() {
   const route = useRoute()
   useEffect(() => {
-    if (route.name === 'book' || route.name === 'keyword' || route.name === 'rank') return // 각 화면에서 정함
+    if (route.name === 'book' || route.name === 'keyword' || route.name === 'rank' || route.name === 'about') return // 각 화면에서 정함
     const names = { trend: '트렌드 순위', wish: '콕한 책', my: '마이', alerts: '알림', hits: '적중 기록', search: '검색' }
     setPageMeta(names[route.name] ? `${names[route.name]} | 책콕` : DEFAULT_TITLE, window.location.pathname)
   }, [route.name, route.param])
@@ -6196,6 +6266,7 @@ export default function App() {
         {route.name === 'search' && <Search key={window.location.search} />}
         {route.name === 'keyword' && route.param && <KeywordPage word={route.param} index={index} />}
         {route.name === 'rank' && <RankPage key={route.param || ''} slug={route.param} />}
+        {route.name === 'about' && <AboutPage />}
         {route.name === 'alerts' && <Alerts alerts={alertState.alerts} markRead={alertState.markRead} clear={alertState.clear} />}
         {route.name === 'my' && <My prefs={prefs} interests={interests} setInterests={setInterests} onOpenFilter={() => setSheet(true)} libs={libs} setLibs={setLibs} onPickLibrary={() => setLibPicker(true)} alertState={alertState} push={push} wish={wish} hits={hits} />}
       </main>

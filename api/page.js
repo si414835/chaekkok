@@ -4,6 +4,8 @@
 //   /book/:isbn      -> /api/page?type=book&id=:isbn      (vercel.json)
 //   /keyword/:word   -> /api/page?type=keyword&id=:word
 
+import { STAGE_GUIDE, STAGE_ORDER_NOTE, SCORE_PARTS, SCORE_NOTE, CONFIDENCE_TEXT, FAQ } from '../src/about.js'
+
 const SITE = 'https://chaekkok.vercel.app'
 const SB_URL = process.env.VITE_SUPABASE_URL
 const SB_KEY = process.env.VITE_SUPABASE_ANON_KEY
@@ -249,6 +251,32 @@ async function rankPage(slug) {
   return { title, description, url, image: null, jsonld, body }
 }
 
+// ===== 계산 방법·자주 묻는 질문 (/about, 2026-12-11) — 글은 src/about.js =====
+function aboutPage() {
+  const title = '계산 방법·자주 묻는 질문 | 책콕'
+  const description = '책콕의 트렌드 단계(포착·떠오름·확산·스테디), 모멘텀 점수, 신뢰도 계산 방법과 데이터 출처, 갱신 시간을 정리했어요.'
+  const url = `${SITE}/about`
+  const p = (t) => `<p style="margin:6px 0 0">${esc(t)}</p>`
+  const sec = (h, inner) => `<section style="margin-top:22px"><h2 style="font-size:18px;margin:0 0 6px">${esc(h)}</h2>${inner}</section>`
+  const body =
+    `<article style="padding:24px 20px;font-family:'Noto Sans KR',sans-serif;line-height:1.6">` +
+    `<h1 style="font-size:24px;margin:0 0 8px">계산 방법·자주 묻는 질문</h1>` +
+    `<p style="margin:0;color:#6b7684">${esc(description)}</p>` +
+    sec('트렌드 단계', `<ul style="margin:0;padding-left:18px">${STAGE_GUIDE.map((g) => `<li><b>${esc(g.stage)}</b> — ${esc(g.title)}. ${esc(g.body)}</li>`).join('')}</ul>${p(STAGE_ORDER_NOTE)}`) +
+    sec('모멘텀 점수 (0~100점)', `<ul style="margin:0;padding-left:18px">${SCORE_PARTS.map(([n, pt, note]) => `<li>${esc(n)} 최대 ${pt}점: ${esc(note)}</li>`).join('')}</ul>${p(SCORE_NOTE)}`) +
+    sec('신뢰도', CONFIDENCE_TEXT.map(p).join('')) +
+    sec('자주 묻는 질문', FAQ.map((f) => `<h3 style="font-size:16px;margin:14px 0 0">${esc(f.q)}</h3>${f.a.map(p).join('')}`).join('')) +
+    `<p style="margin:18px 0 0;color:#6b7684;font-size:13px"><a href="/">책콕 홈</a> · <a href="/trend">요즘 뜨는 책</a> · <a href="/rank">연령별·지역별 순위</a> · <a href="/hits">적중 기록</a></p>` +
+    `</article>`
+  const jsonld = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    url,
+    mainEntity: FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.join(' ') } })),
+  }
+  return { title, description, url, image: null, jsonld, body }
+}
+
 export default async function handler(req, res) {
   const host = req.headers['x-forwarded-host'] || req.headers.host
   let html
@@ -266,6 +294,7 @@ export default async function handler(req, res) {
     if (type === 'book' && /^\d{10,13}$/.test(id)) meta = await bookPage(id)
     else if (type === 'keyword' && id.length > 0 && id.length <= 30) meta = await keywordPage(id)
     else if (type === 'rank' && id.length <= 10) meta = await rankPage(id)
+    else if (type === 'about') meta = aboutPage()
   } catch (_e) {
     meta = null // 데이터를 못 읽어도 화면은 그대로 뜨게
   }
@@ -281,7 +310,9 @@ export default async function handler(req, res) {
         ? `${SITE}/keyword/${encodeURIComponent(id)}`
         : type === 'rank'
           ? `${SITE}/rank${id ? '/' + encodeURIComponent(id) : ''}`
-          : null
+          : type === 'about'
+            ? `${SITE}/about`
+            : null
   if (self) html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${self}$2`).replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${self}$2`)
   if (meta?.notFound) {
     res.statusCode = 404

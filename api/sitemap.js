@@ -40,6 +40,7 @@ export default async function handler(req, res) {
     { loc: `${SITE}/hits`, lastmod: today, freq: 'weekly', pri: '0.5' },
     // 연령·지역별 순위 (api/page.js RANK_AGES·RANK_REGIONS와 같게)
     { loc: `${SITE}/rank`, lastmod: today, freq: 'daily', pri: '0.7' },
+    { loc: `${SITE}/about`, lastmod: '2026-12-11', freq: 'monthly', pri: '0.5' },
     ...RANK_SLUGS.map((s) => ({ loc: `${SITE}/rank/${encodeURIComponent(s)}`, lastmod: today, freq: 'daily', pri: '0.7' })),
     ...(keywords || []).map((k) => ({ loc: `${SITE}/keyword/${encodeURIComponent(k.word)}`, lastmod: today, freq: 'weekly', pri: '0.6' })),
     ...[...books.entries()].map(([isbn, d]) => ({ loc: `${SITE}/book/${isbn}`, lastmod: d, freq: 'weekly', pri: '0.7' })),
