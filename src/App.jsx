@@ -5870,7 +5870,7 @@ function My({ prefs, interests, setInterests, onOpenFilter, libs, setLibs, onPic
           모멘텀은 책이 얼마나 빠르게 뜨고 있는지를 0~100점으로 나타낸 점수예요. 순위 상승({SCORE_PARTS[0][1]}점)과 새로 진입({SCORE_PARTS[1][1]}점)이 가장 크고, 올해 출간·전국 급상승·유튜브 언급·여러 지역·연령 인기를 더해요. 신뢰도는 같은 점수대 책이 2주 뒤 실제로 오른 비율로 정해요.{' '}
           <a href="/about">계산 방법 자세히 보기 →</a>
         </>
-      ),,
+      ),
     },
     {
       id: 'source',
