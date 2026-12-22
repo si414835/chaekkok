@@ -6866,3 +6866,8 @@ body { font-family: var(--font); letter-spacing: -0.012em; }
 .loaderr { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; text-align: center; }
 .loaderr p { margin: 0; }
 .stalenote { font-size: 13px; color: var(--muted, #6b7684); background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; margin: 8px 20px; text-align: left; }
+
+/* 빈 검색 화면: 최근 검색어·요즘 많이 나온 말 (2026-12-21) */
+.searchhint { display: flex; flex-direction: column; gap: 10px; padding-bottom: 24px; }
+.searchhint .label { margin: 8px 20px 0; }
+.searchhint .chips { padding: 0 20px; }

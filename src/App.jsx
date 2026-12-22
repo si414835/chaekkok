@@ -510,9 +510,10 @@ function BookRow({ rank, book, value, valueTone, order = 0 }) {
       {rank != null && <span className={`row__rank num${rank === 1 ? ' is-first' : ''}${rank <= 3 ? ' is-top' : ''}`}>{rank}</span>}
       <Cover src={book.cover_url} alt="" className="row__cover" title={book.title} />
       <span className="row__info">
-        <span className="row__title">{shortTitle(book.title)}</span>
+        <span className="row__title">{book.displayTitle || shortTitle(book.title)}</span>
         <span className="row__meta">
           {book.categoryLabel} · {cleanAuthor(book.author)}
+          {book.editions > 1 ? ` · 판본 ${book.editions}개` : ''}
         </span>
         {st?.reason && (
           <span className="row__reason">
@@ -4000,6 +4001,24 @@ function useBookRecs(isbn) {
 
 /* ================= 검색 ================= */
 
+// 같은 책 판본을 알아보는 열쇠: 띄어쓰기·괄호·기호를 뺀 본제 + 권 + 저자 (DB search_books와 같은 규칙)
+function titleKey(b) {
+  const t = shortTitle(b.title || '').replace(/\([^)]*\)/g, '').replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase()
+  const a = cleanAuthor(b.author || '').replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase()
+  return `${t}|${(b.vol || '').trim()}|${a}`
+}
+// 검색 결과에 보일 제목: 본제가 같은 줄이 여럿이면 부제를 붙이고('해리포터 : 비밀의 방'), 권 번호도 붙인다
+function searchTitles(list) {
+  const cnt = new Map()
+  for (const b of list) cnt.set(shortTitle(b.title), (cnt.get(shortTitle(b.title)) || 0) + 1)
+  return list.map((b) => {
+    const main = shortTitle(b.title)
+    const sub = cnt.get(main) > 1 ? ((b.title || '').split(TITLE_CUT)[1] || '').trim() : ''
+    const vol = volLabel(b.vol)
+    return { ...b, displayTitle: [main + (sub ? ` : ${sub}` : ''), vol].filter(Boolean).join(' ') }
+  })
+}
+
 // 책콕이 모은 책에서 제목·저자로 찾기 (검색 화면과 PC 사이드바 검색칸이 같이 쓴다)
 // remote: 책콕 DB에 없는 책도 정보나루 도서 검색(library-info 'search')으로 이어서 찾는다 (2026-11-29, '괴수대백과' 제보)
 function useBookSearch(q, { min = 2, limit = 40, wait = 300, remote = false } = {}) {
@@ -4010,38 +4029,45 @@ function useBookSearch(q, { min = 2, limit = 40, wait = 300, remote = false } = 
     let off = false
     setRes((r) => ({ ...r, loading: true }))
     const t = setTimeout(async () => {
-      const { data } = await supabase
-        .from('books')
-        .select('isbn13,title,author,class_name,cover_url,addition_symbol')
-        .or(`title.ilike.%${term}%,author.ilike.%${term}%`)
-        .limit(limit)
+      // DB 함수 search_books (2026-12-21): 제목·저자가 똑같은 책 먼저, 같은 칸에서는 대출 많은 순, 같은 책 판본은 한 줄로
+      let { data, error } = await supabase.rpc('search_books', { p_q: term, p_limit: limit })
+      if (error) {
+        ;({ data } = await supabase
+          .from('books')
+          .select('isbn13,title,author,class_name,cover_url,addition_symbol')
+          .or(`title.ilike.%${term}%,author.ilike.%${term}%`)
+          .limit(limit))
+      }
       if (off) return
-      const low = term.toLowerCase()
-      const list = (data || [])
-        .map((r) => ({
+      const list = searchTitles(
+        (data || []).map((r) => ({
           isbn13: r.isbn13,
           title: r.title,
           author: r.author,
+          vol: r.vol,
+          editions: r.editions || 1,
           classNameFull: r.class_name,
           additionSymbol: r.addition_symbol,
           categoryLabel: isChildBook({ additionSymbol: r.addition_symbol }) ? '어린이 책' : categoryLabel(r.class_name),
           cover_url: r.cover_url,
-        }))
-        // 제목이 검색어로 시작하는 책 → 제목에 들어간 책 → 저자만 맞는 책 순서
-        .map((b, i) => {
-          const t = shortTitle(b.title).toLowerCase()
-          return { b, k: t.startsWith(low) ? 0 : t.includes(low) ? 1 : 2, i }
-        })
-        .sort((a, b) => a.k - b.k || a.i - b.i)
-        .map((x) => x.b)
+        })),
+      )
       if (!remote || IS_BOT || term.length < 2) return setRes({ list, loading: false, done: true })
       // 책콕 결과를 먼저 보여 주고, 정보나루 결과를 뒤에 붙인다
       setRes({ list, loading: list.length === 0, done: list.length > 0, more: true })
       const { data: rd } = await supabase.functions.invoke('library-info', { body: { action: 'search', q: term } }).catch(() => ({ data: null }))
       if (off) return
+      // 책콕에 이미 있는 책(다른 판본 포함)은 빼고 붙인다
       const have = new Set(list.map((b) => b.isbn13))
+      const keys = new Set(list.map((b) => titleKey(b)))
+      const seenExtra = new Set()
       const extra = (rd?.books || [])
-        .filter((b) => !have.has(b.isbn13))
+        .filter((b) => {
+          const k = titleKey(b)
+          if (have.has(b.isbn13) || keys.has(k) || seenExtra.has(k)) return false
+          seenExtra.add(k)
+          return true
+        })
         .map((b) => ({
           isbn13: b.isbn13,
           title: b.title,
@@ -4050,7 +4076,7 @@ function useBookSearch(q, { min = 2, limit = 40, wait = 300, remote = false } = 
           categoryLabel: isChildBook({ additionSymbol: b.additionSymbol }) ? '어린이 책' : b.pubYear ? `${b.pubYear}년` : '도서관 책',
           cover_url: b.cover,
         }))
-      setRes({ list: [...list, ...extra], loading: false, done: true, failed: !!rd?.error && list.length === 0 })
+      setRes({ list: [...list, ...searchTitles(extra)], loading: false, done: true, failed: !!rd?.error && list.length === 0 })
     }, wait)
     return () => {
       off = true
@@ -4179,9 +4205,38 @@ function SideSearch() {
   )
 }
 
+// 검색어를 주소(?q=)에 담아 두어 책을 봤다가 뒤로 와도 결과가 남고, 주소를 공유할 수 있다 (2026-12-21)
+const RECENT_KEY = 'chaekkok.recentSearch'
 function Search() {
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '')
   const res = useBookSearch(q, { min: 1, remote: true })
+  const kw = useKeywords()
+  const [recent, setRecent] = useStored(RECENT_KEY, [])
+  const term = q.trim()
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const next = term ? `/search?q=${encodeURIComponent(term)}` : '/search'
+      if (window.location.pathname === '/search' && next !== window.location.pathname + window.location.search) window.history.replaceState(null, '', next)
+      if (term) setPageMeta(`'${term}' 검색 | 책콕`, next)
+    }, 400)
+    return () => clearTimeout(t)
+  }, [term])
+  // PC 검색칸에서 다른 말로 다시 찾거나 앞으로/뒤로 오면 주소의 검색어를 따른다
+  useEffect(() => {
+    const on = () => {
+      if (window.location.pathname !== '/search') return
+      const u = new URLSearchParams(window.location.search).get('q') || ''
+      setQ((cur) => (cur.trim() === u.trim() ? cur : u))
+    }
+    window.addEventListener('popstate', on)
+    window.addEventListener(NAV_EVENT, on)
+    return () => {
+      window.removeEventListener('popstate', on)
+      window.removeEventListener(NAV_EVENT, on)
+    }
+  }, [])
+  // 결과를 눌러 들어가면 최근 검색어로 남긴다
+  const remember = () => term && setRecent((r) => [term, ...(r || []).filter((x) => x !== term)].slice(0, 8))
   return (
     <>
       <header className="searchbar">
@@ -4194,12 +4249,49 @@ function Search() {
         </label>
       </header>
       <div className="list">
-        {q.trim().length < 1 && <p className="state">책 제목이나 저자를 입력해 주세요. 책콕이 모은 책과 전국 도서관 책에서 찾아요.</p>}
+        {term.length < 1 && (
+          <div className="searchhint">
+            <p className="state">책 제목이나 저자를 입력해 주세요. 띄어쓰기는 빼도 돼요. 책콕이 모은 책과 전국 도서관 책에서 찾아요.</p>
+            {recent?.length > 0 && (
+              <>
+                <p className="label">최근 검색</p>
+                <div className="chips chips--wrap">
+                  {recent.map((w) => (
+                    <button key={w} className="chip" onClick={() => setQ(w)}>
+                      {w}
+                    </button>
+                  ))}
+                  <button className="chip" onClick={() => setRecent([])} aria-label="최근 검색어 모두 지우기">
+                    지우기
+                  </button>
+                </div>
+              </>
+            )}
+            {kw?.words?.length > 0 && (
+              <>
+                <p className="label">요즘 뜨는 책에 많이 나온 말</p>
+                <div className="chips chips--wrap">
+                  {kw.words.slice(0, 8).map((w) => (
+                    <a key={w.word} className="chip" href={`/keyword/${encodeURIComponent(w.word)}`}>
+                      #{w.word}
+                    </a>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
         {res.loading && <Loading />}
         {!res.loading && res.done && res.list.length === 0 && (
           <p className="state">{res.failed ? '지금은 도서관 책 검색이 안 돼요. 잠시 뒤 다시 해 주세요.' : '찾는 책이 없어요. 다른 단어로 검색해 보세요.'}</p>
         )}
-        {!res.loading && res.list.map((b) => <BookRow key={b.isbn13} rank={null} book={b} value="" />)}
+        {!res.loading && (
+          <div onClick={remember}>
+            {res.list.map((b) => (
+              <BookRow key={b.isbn13} rank={null} book={b} value="" />
+            ))}
+          </div>
+        )}
         {!res.loading && res.more && <p className="state">전국 도서관 책에서도 찾는 중이에요…</p>}
       </div>
     </>
@@ -6420,7 +6512,7 @@ export default function App() {
         {route.name === 'book' && route.param && <Detail isbn={route.param} index={index} wish={wish} toggleWish={toggleWish} libs={libs} setLibs={setLibs} onPickLibrary={() => setLibPicker(true)} hits={hits} />}
         {route.name === 'library' && route.param && <LibraryPage libCode={route.param} libs={libs} setLibs={setLibs} />}
         {route.name === 'wish' && <Wish wish={wish} index={index} toggleWish={toggleWish} hits={hits} alertState={alertState} push={push} base={home.hitStats?.base} />}
-        {route.name === 'search' && <Search key={window.location.search} />}
+        {route.name === 'search' && <Search />}
         {route.name === 'keyword' && route.param && <KeywordPage word={route.param} index={index} />}
         {route.name === 'rank' && <RankPage key={(route.param || '') + window.location.search} slug={route.param} />}
         {route.name === 'about' && <AboutPage />}
