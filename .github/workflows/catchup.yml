@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install requests supabase
-      - name: 이용분석·책 소개·함께 빌린 책 이어 받기
+      - name: 아침에 빠진 연령·성별·지역 순위 + 이용분석·책 소개·함께 빌린 책 이어 받기
         env:
           DATA4LIBRARY_KEY: ${{ secrets.DATA4LIBRARY_KEY }}
           D4L_PROXY: ${{ secrets.D4L_PROXY }}
@@ -35,4 +35,4 @@ jobs:
           DETAIL_LIMIT: '1500'
           NEIGHBOR_REFRESH: '0'
           COLOAN_LIMIT: '500'
-        run: python extra_collect.py usage coloan details
+        run: python extra_collect.py demographics regions usage coloan details

@@ -105,13 +105,16 @@ def safe_err(e):
     return msg[:300]
 
 
-def call(api, params, retries=(5, 15, 30)):
+def call(api, params, retries=(5, 15, 30), timeout=30, slow_retry=0):
+    """slow_retry: 시간 초과가 나도 이만큼 더 해 본다. 연령·성별·지역 순위는 정보나루 쪽 집계가 무거워
+    평소에도 15~25초 걸려(2026-12-22 확인) 30초 제한에 자주 걸렸다 → 그 두 단계만 timeout=60, slow_retry=1."""
     global _calls
     p = {"authKey": KEY, "format": "json", **params}
     last = None
     global _slow
     if _slow >= SLOW_STOP * WORKERS:  # 여러 개 동시에 부를 때는 그만큼 더 너그럽게
         raise ServerSlow(f"정보나루 응답이 느려 이번 실행은 멈춤(시간 초과 {_slow}번 연속) - 오후 보충 수집에서 이어 받음")
+    slow_left = slow_retry
     for attempt, wait in enumerate((0,) + tuple(retries)):
         with _lock:
             if _calls >= CALL_BUDGET:  # 재시도도 한 번의 호출로 센다
@@ -122,9 +125,13 @@ def call(api, params, retries=(5, 15, 30)):
             time.sleep(wait)
         try:
             try:
-                res = api_budget.d4l_get(BASE + api, params=p, timeout=30)
+                res = api_budget.d4l_get(BASE + api, params=p, timeout=timeout)
             except (requests.Timeout, requests.ConnectionError) as e:
-                # 시간 초과는 다시 불러도 대개 또 초과라 재시도하지 않는다 (호출 수만 버림)
+                # 시간 초과는 다시 불러도 대개 또 초과라 재시도하지 않는다 (호출 수만 버림). slow_retry를 준 곳만 예외
+                if slow_left > 0:
+                    slow_left -= 1
+                    print(f"  [시간 초과, 한 번 더] {api}: {safe_err(e)[:80]}")
+                    continue
                 with _lock:
                     _slow += 1
                 raise RuntimeError(f"시간 초과/연결 실패({_slow}번 연속): {safe_err(e)}")
@@ -248,10 +255,21 @@ def already_today(table, snapshot):
         return False
 
 
+def saved_today(table, snapshot, cols, key):
+    """오늘 이미 저장된 그룹(연령·성별, 지역) 모음. 1위 줄만 보면 되므로 rank=1로 좁힌다."""
+    try:
+        rows = supabase.table(table).select(cols).eq("snapshot_date", snapshot).eq("rank", 1).execute().data or []
+        return {key(r) for r in rows}
+    except Exception:
+        return set()
+
+
 def collect_demographics():
     today = now_kst()
     snapshot = today.strftime("%Y-%m-%d")
-    if already_today("demo_popular", snapshot):
+    # 같은 날 다시 돌면(오후 보충 수집) 아침에 못 받은 그룹만 받는다 (2026-12-22, 전엔 하나라도 있으면 통째로 건너뜀)
+    have = saved_today("demo_popular", snapshot, "age_group,gender", lambda r: (r["age_group"], r["gender"]))
+    if len(have) >= len(AGE_GROUPS) * len(GENDERS) - 1:
         print("[연령·성별] 오늘 이미 받아서 건너뜀")
         return 0
     period = {
@@ -265,6 +283,8 @@ def collect_demographics():
         for gender in GENDERS:
             if age == "all" and gender == "all":
                 continue  # 전체 인기대출은 collect.py가 이미 모음
+            if (age, gender) in have:
+                continue
             params = dict(period)
             if lo is not None:
                 params.update({"from_age": lo, "to_age": hi})
@@ -272,7 +292,7 @@ def collect_demographics():
                 params["gender"] = gender
             part = f"demo {age}/{gender}"
             try:
-                data = call("loanItemSrch", params)
+                data = call("loanItemSrch", params, timeout=60, slow_retry=1)
                 docs = [d for d in find_dicts_with(data, "isbn13") if d.get("bookname") and d.get("isbn13")]
                 books, rows = {}, {}
                 for d in docs:
@@ -318,7 +338,8 @@ REGIONS = ["11", "21", "22", "23", "24", "25", "26", "29", "31", "32", "33", "34
 def collect_regions():
     today = now_kst()
     snapshot = today.strftime("%Y-%m-%d")
-    if already_today("region_popular", snapshot):
+    have = saved_today("region_popular", snapshot, "region", lambda r: r["region"])
+    if len(have) >= 15:  # 강원·전북은 코드 문제로 늘 비어 있어 15곳이면 다 받은 것
         print("[지역] 오늘 이미 받아서 건너뜀")
         return 0
     period = {
@@ -327,12 +348,14 @@ def collect_regions():
         "pageNo": 1,
         "pageSize": 100,
     }
-    ok_regions, total = 0, 0
+    ok_regions, total = len(have), 0
     for code in REGIONS:
+        if code in have:
+            continue
         try:
             docs = []
             for page in range(1, REGION_PAGES + 1):  # 중계 서버면 200위까지 (11-26)
-                data = call("loanItemSrchByLib", {**period, "region": code, "pageNo": page})
+                data = call("loanItemSrchByLib", {**period, "region": code, "pageNo": page}, timeout=60, slow_retry=1)
                 got = [d for d in find_dicts_with(data, "isbn13") if d.get("bookname") and d.get("isbn13")]
                 docs += got
                 if len(got) < 100:
