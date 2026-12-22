@@ -2335,7 +2335,7 @@ function useRankHistory(isbn) {
 }
 
 // 책 소개: 처음엔 3줄, '더 보기'로 펼친다. 접힌 상태에선 '★★ 수상 ★★' 같은 홍보 줄을 빼고 본문부터 보여 준다
-function BookIntro({ text }) {
+function BookIntro({ text, label = true }) {
   const [open, setOpen] = useState(false)
   if (!text) return null
   const body = text
@@ -2346,7 +2346,7 @@ function BookIntro({ text }) {
   const long = text.length > 110
   return (
     <div className={`intro rise${open ? ' is-open' : ''}`} style={{ animationDelay: '0.26s' }}>
-      <h2 className="intro__label">책 소개</h2>
+      {label && <h2 className="intro__label">책 소개</h2>}
       <p className="intro__text">{open ? text : body}</p>
       {long && (
         <button type="button" className="intro__more" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
@@ -3387,8 +3387,18 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
   useEffect(() => {
     const el = actRef.current
     if (!el || typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver(([e]) => setBarOn(!e.isIntersecting && e.boundingClientRect.top < 0))
+    // 위쪽 버튼이 지나가면 아래 고정 버튼을 띄우고, 도서관·서점 칸이 화면에 보이면 다시 숨긴다 (같은 버튼이 두 번 보이지 않게)
+    const seen = { act: true, lib: false, buy: false }
+    const io = new IntersectionObserver((ents) => {
+      for (const e of ents) {
+        const k = e.target === el ? 'act' : e.target === libRef.current ? 'lib' : 'buy'
+        seen[k] = k === 'act' ? e.isIntersecting || e.boundingClientRect.top >= 0 : e.isIntersecting
+      }
+      setBarOn(!seen.act && !seen.lib && !seen.buy)
+    })
     io.observe(el)
+    if (libRef.current) io.observe(libRef.current)
+    if (buyRef.current) io.observe(buyRef.current)
     return () => io.disconnect()
   }, [book?.isbn13])
   useEffect(() => {
@@ -3555,7 +3565,7 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
           <div className={`pd__head${videos.length ? ' has-vid' : ''}${vidPlaying ? ' is-playing' : ''}`}>
             <div className="pd__headtxt">
               <p className="pd__crumb">
-                <a href="/trend">트렌드</a> / {cat}
+                <a href="/trend">트렌드</a>{cat !== '분야' ? ` / ${cat}` : ''}
                 {st?.stage && (
                   <>
                     {' '}/ <span className="pd__stagel">{st.stage} 단계</span>
@@ -3590,7 +3600,7 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
                 <h2>책 소개</h2>
               </div>
               {book.description ? (
-                <BookIntro text={book.description} key={'d' + isbn} />
+                <BookIntro text={book.description} label={false} key={'d' + isbn} />
               ) : (
                 <p className="pd__dim">{loading ? '책 소개를 불러오고 있어요…' : '아직 책 소개가 없어요.'}</p>
               )}
@@ -3630,7 +3640,7 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
             return (
               <div className="pd__data pd__data--pager">
                 <div className="fpager" aria-label="그래프 넘겨 보기">
-                  <span className="fpager__label">{page === 0 ? '성별 · 연령별 인기 · 다음 쪽은 순위 흐름 · 월별 대출' : '순위 흐름 · 월별 대출 · 2 / 2'}</span>
+                  <span className="fpager__label">{page === 0 ? '다음 쪽: 순위 흐름 · 월별 대출' : '앞 쪽: 성별 · 연령별 인기'}</span>
                   <span className="fpager__dots" aria-hidden="true">
                     <i className={page === 0 ? 'is-on' : ''} />
                     <i className={page === 1 ? 'is-on' : ''} />
