@@ -32,7 +32,7 @@ const LOADERS = {
     const all = []
     for (let from = 0; from < 5000; from += 1000) {
       const rows = await sb(
-        `v_book_state_latest?select=isbn13,snapshot_date,stage,reason,confidence,momentum,first_spotted,rank_now,cat,forecast&order=isbn13&offset=${from}&limit=1000`,
+        `v_book_state_latest?select=isbn13,snapshot_date,stage,reason,confidence,momentum,first_spotted,rank_now,rank_prev,cat,forecast&order=isbn13&offset=${from}&limit=1000`,
       )
       all.push(...rows)
       if (rows.length < 1000) break

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { STAGE_GUIDE, STAGE_ORDER_NOTE, SCORE_PARTS, SCORE_NOTE, CONFIDENCE_TEXT, FAQ } from './about.js'
+import { Cat } from './Cat.jsx'
 
 /* ================= 설정 ================= */
 
@@ -107,7 +108,9 @@ function cleanAuthor(a) {
   if (!a) return ''
   return a
     .split(/[;,]/)[0]
+    .trim()
     .replace(/^(지은이|글|저자|원작|지음)\s*:\s*/, '')
+    .replace(/\s*\((지은이|글|저자|지음)\)$/, '')
     .replace(/\s*(지음|저|글|동화|그림|옮김)$/, '')
     .trim()
 }
@@ -405,16 +408,26 @@ const Icon = {
 /* ================= 공통 컴포넌트 ================= */
 
 // http 표지(국립중앙도서관 등)는 https 사이트에서 막히므로 https로 바꾸고, 실패하면 이미지 프록시로 재시도
-function coverCandidates(src) {
+// big: 크게 보여 줄 때 알라딘 표지는 큰 그림(cover500)부터 받아 보고, 없으면 원래 주소로
+const ALADIN_COVER = /^https?:\/\/image\.aladin\.co\.kr\/product\/(\d+\/\d+)\/cover\d*\/(.+)_\d\.jpg$/
+function coverCandidates(src, big = false) {
   if (!src) return []
+  const al = big && src.match(ALADIN_COVER)
+  if (al) return [src.replace(/^http:/, 'https:').replace(/\/cover\d*\//, '/cover500/'), ...coverCandidates(src)]
   if (src.startsWith('http://')) {
     const rest = src.slice(7)
     return ['https://' + rest, 'https://wsrv.nl/?url=' + encodeURIComponent(rest)]
   }
   return [src]
 }
-function Cover({ src, alt, className = '', title }) {
-  const list = useMemo(() => coverCandidates(src), [src])
+// 알라딘 표지 주소에서 책등 사진 주소를 만든다 (2026-12-23 확인: 요즘 책 120권 중 106권에 있음, 없으면 404).
+// 저장하지 않고 표지처럼 주소로만 불러온다. 네이버·국립중앙도서관 표지는 책등 사진이 없어 null
+function spineUrl(cover) {
+  const m = (cover || '').match(ALADIN_COVER)
+  return m ? `https://image.aladin.co.kr/product/${m[1]}/spine/${m[2]}_d.jpg` : null
+}
+function Cover({ src, alt, className = '', title, big = false, onLoad }) {
+  const list = useMemo(() => coverCandidates(src, big), [src, big])
   const [i, setI] = useState(0)
   useEffect(() => setI(0), [src])
   if (i >= list.length)
@@ -431,6 +444,7 @@ function Cover({ src, alt, className = '', title }) {
       className={`cover ${className}`}
       loading="lazy"
       draggable="false"
+      onLoad={onLoad}
       onError={() => setI((n) => n + 1)}
     />
   )
@@ -820,285 +834,179 @@ function CatWalk() {
   )
 }
 
-// ===== 홈 (단정한 서점, 2026-11-20) =====
-// 대표 책 1권 → 오늘의 서가 → 대출 급상승 → 도서관(초록)·서점(남색) → 키워드 · 취향 찾기 → 사람들이 고른 책
-function PSec({ title, note, more, children, className = '', cat }) {
+// ===== 홈 (책장 시안, 2026-12-23) =====
+// 오늘의 콕(책등 다섯 권) → 지난주보다 많이 빌려 간 책 · 우리 동네 인기 책 → 취향에 맞는 책 찾기 · 요즘 콕 많이 받은 책
+function HSec({ title, more, children, className = '' }) {
   return (
-    <section className={`psec ${className}`}>
-      <div className="psec__head">
-        {cat && <KokCatScene className="kokscene--head" />}
+    <section className={`hsec ${className}`}>
+      <div className="hsec__head">
         <h2>{title}</h2>
-        {more ? (
-          <a href={more.href} className="psec__more">
-            {more.label}
-          </a>
-        ) : (
-          note && <span>{note}</span>
-        )}
+        {more && <a href={more.href}>{more.label}</a>}
       </div>
       {children}
     </section>
   )
 }
 
-function Featured({ book }) {
-  const st = useBookState(book.isbn13)
-  const href = `/book/${encodeURIComponent(book.isbn13)}`
-  const line = [st?.rank_now != null && st?.cat ? `${st.cat} 대출 순위 ${st.rank_now}위` : null, st?.reason].filter(Boolean).join(' · ')
-  return (
-    <section className="feat">
-      <a className="feat__stage" href={href}>
-        <Cover src={book.cover_url} alt={shortTitle(book.title)} className="feat__cover" title={book.title} />
-      </a>
-      <div className="feat__text">
-        <p className="feat__label">
-          <span className="num">01</span> · {DATE_LABEL} 1위{st?.stage ? <b> · {st.stage}</b> : null}
-        </p>
-        <h1 className="feat__title">
-          <a href={href}>{shortTitle(book.title)}</a>
-        </h1>
-        <p className="feat__by">
-          {cleanAuthor(book.author)}
-          {book.publisher ? ` · ${book.publisher}` : ''}
-        </p>
-        {line && <p className="feat__why">{line}</p>}
-        <div className="feat__go">
-          <a className="pbtn pbtn--lib" href={href + '#lib'}>
-            도서관에서 빌리기
-          </a>
-          <a className="pbtn pbtn--shop" href={href + '#buy'}>
-            서점에서 사기
-          </a>
-        </div>
-      </div>
-    </section>
-  )
-}
+// 책등 사진이 없을 때 그리는 책등 색 (바탕, 글자). 책마다 늘 같은 색이 나온다
+const SPINE_INK = [['#273a5c', '#fff'], ['#2f5a47', '#fff'], ['#7b3226', '#fff'], ['#d9d5c8', '#171717'], ['#c9cdd3', '#171717']]
+const SHELF_BOX = 1.16 // 책장 안쪽의 가로 ÷ 세로
+const SHELF_H = [1, 0.97, 1, 0.955, 0.985] // 책마다 키를 조금씩 다르게
 
-// 폰 홈: TOP 5가 돌아가며 나오는 회전 진열 (4초마다 넘어가고, 밀어서·눌러서도 넘김)
-function TopCarousel({ books, wide = false }) {
-  const stateMap = useContext(StateCtx)
-  const n = books.length
-  const [idx, setIdx] = useState(0)
-  const [hold, setHold] = useState(false)
-  const start = useRef(null)
-  const swiped = useRef(false)
-  const move = (to) => setIdx(((to % n) + n) % n)
-  useEffect(() => {
-    if (n < 2 || hold) return
-    const t = setInterval(() => setIdx((i) => (i + 1) % n), 4000)
-    return () => clearInterval(t)
-  }, [n, hold])
-  if (n === 0) return null
-  const cur = books[Math.min(idx, n - 1)]
-  const st = stateMap.get(cur?.isbn13)
-  const href = `/book/${encodeURIComponent(cur.isbn13)}`
-  const onDown = (e) => {
-    start.current = e.clientX
-    swiped.current = false
-    setHold(true)
-  }
-  const onUp = (e) => {
-    if (start.current == null) return
-    const dx = e.clientX - start.current
-    start.current = null
-    if (Math.abs(dx) > 30) {
-      swiped.current = true
-      move(dx < 0 ? idx + 1 : idx - 1)
-    }
+// 오늘의 콕: 1~5위를 책등으로 꽂아 두고, 고른 책만 표지를 보여 준다.
+// 책 두께와 표지 폭은 사진의 실제 비율을 따르고, 다섯 권이 칸을 넘치면 다 같이 조금 작게 한다.
+function KokShelf({ books, on, onPick }) {
+  const [size, setSize] = useState({}) // isbn13 → { s: 책등 비율, c: 표지 비율, no: 책등 사진 없음 }
+  const [seen, setSeen] = useState(() => new Set()) // 한 번이라도 꺼낸 책만 표지를 받는다
+  const [wake, setWake] = useState(0)
+  const put = (id, v) => setSize((m) => ({ ...m, [id]: { ...m[id], ...v } }))
+  const ratio = (e) => e.currentTarget.naturalWidth / Math.max(1, e.currentTarget.naturalHeight)
+  const thick = books.map((b, i) => Math.min(0.2, Math.max(0.06, size[b.isbn13]?.s || 0.105)) * SHELF_H[i])
+  const front = books.map((b, i) => Math.min(0.8, Math.max(0.55, size[b.isbn13]?.c || 0.68)) * SHELF_H[i])
+  const sum = thick.reduce((a, x) => a + x, 0)
+  // 어느 책을 꺼내도 책 키가 바뀌지 않게, 가장 넓어지는 경우에 맞춘다 (책 사이 틈 1.25%씩 뺀 0.95)
+  const fit = Math.min(1, (SHELF_BOX * 0.95) / Math.max(...books.map((_, i) => sum - thick[i] + front[i])))
+  const width = (i) => `${(((i === on ? front[i] : thick[i]) * fit) / SHELF_BOX) * 100}%`
+  const pick = (b, i) => {
+    if (i === on) return go(`/book/${encodeURIComponent(b.isbn13)}`)
+    setWake((k) => k + 1)
+    setSeen((s) => new Set(s).add(b.isbn13))
+    onPick(i)
   }
   return (
-    <div className="tcar">
-      <div className="tcar__stage" onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => (start.current = null)}>
-        {books.map((b, i) => {
-          let o = (i - idx + n) % n
-          if (o > n / 2) o -= n
-          const a = Math.abs(o)
-          const scale = [1, 0.74, 0.56][Math.min(a, 2)]
-          const x = (wide ? [0, 230, 410] : [0, 104, 172])[Math.min(a, 2)] * Math.sign(o)
-          const onClick = () => {
-            if (swiped.current) {
-              swiped.current = false
-              return
-            }
-            if (o === 0) go(`/book/${encodeURIComponent(b.isbn13)}`)
-            else move(i)
-          }
-          return (
-            <button
-              key={b.isbn13}
-              className={`tcar__card${o === 0 ? ' is-center' : ''}`}
-              style={{ transform: `translateX(${x}px) scale(${scale})`, zIndex: 10 - a, opacity: a >= 2 ? 0.45 : a === 1 ? 0.85 : 1 }}
-              onClick={onClick}
-              aria-label={o === 0 ? `${i + 1}위 ${shortTitle(b.title)} 상세 보기` : `${i + 1}위 ${shortTitle(b.title)}`}
-            >
-              <Cover src={b.cover_url} alt="" className="tcar__cover" title={b.title} />
-            </button>
-          )
-        })}
+    <div className="kshelf">
+      <div className="kshelf__top">
+        <h1>오늘의 콕</h1>
+        <Cat pose="lie" wakeKey={wake} />
       </div>
-      <div className="tcar__text" key={idx}>
-        <p className="feat__label">
-          <span className="num">{String(idx + 1).padStart(2, '0')}</span> · {DATE_LABEL} {idx + 1}위{st?.stage ? <b> · {st.stage}</b> : null}
-        </p>
-        <h3 className="tcar__title">
-          <a href={href}>{shortTitle(cur.title)}</a>
-        </h3>
-        <p className="feat__by">
-          {cleanAuthor(cur.author)}
-          {cur.publisher ? ` · ${cur.publisher}` : ''}
-        </p>
-        {st?.reason && <p className="tcar__why">{st.reason}</p>}
-      </div>
-      <div className="tcar__nav">
-        <button onClick={() => (setHold(true), move(idx - 1))} aria-label="이전 책">
-          {Icon.chev('left')}
-        </button>
-        <div className="tcar__dots">
-          {books.map((b, i) => (
-            <button key={b.isbn13} className={i === idx ? 'is-on' : ''} onClick={() => (setHold(true), move(i))} aria-label={`${i + 1}위`} />
-          ))}
+      <div className="kshelf__board" aria-hidden="true" />
+      <div className="kshelf__case">
+        <div className="kshelf__row" style={{ aspectRatio: SHELF_BOX }}>
+          {books.map((b, i) => {
+            const open = i === on
+            const spine = size[b.isbn13]?.no ? null : spineUrl(b.cover_url)
+            const [bg, ink] = SPINE_INK[Number(String(b.isbn13).slice(-3)) % SPINE_INK.length]
+            return (
+              <button
+                key={b.isbn13}
+                type="button"
+                className={`kbook${open ? ' is-open' : ''}`}
+                style={{ width: width(i), height: `${SHELF_H[i] * fit * 100}%` }}
+                onClick={() => pick(b, i)}
+                aria-label={`${i + 1}위 ${shortTitle(b.title)} ${open ? '자세히 보기' : '꺼내 보기'}`}
+              >
+                {spine ? (
+                  <img className="kbook__spine" src={spine} alt="" draggable="false" onLoad={(e) => put(b.isbn13, { s: ratio(e) })} onError={() => put(b.isbn13, { no: true })} />
+                ) : (
+                  <span className="kbook__spine kbook__spine--drawn" style={{ background: bg, color: ink }}>
+                    {shortTitle(b.title)}
+                  </span>
+                )}
+                {(open || seen.has(b.isbn13)) && <Cover src={b.cover_url} alt="" className="kbook__cover" title={b.title} big onLoad={(e) => put(b.isbn13, { c: ratio(e) })} />}
+              </button>
+            )
+          })}
         </div>
-        <button onClick={() => (setHold(true), move(idx + 1))} aria-label="다음 책">
-          {Icon.chev('right')}
-        </button>
       </div>
-      <div className="feat__go">
-        <a className="pbtn pbtn--lib" href={href + '#lib'}>
-          도서관에서 빌리기
-        </a>
-        <a className="pbtn pbtn--shop" href={href + '#buy'}>
-          서점에서 사기
-        </a>
+      <div className="kshelf__base" aria-hidden="true">
+        {books.map((b, i) => (
+          <span key={b.isbn13} style={{ width: width(i) }}>
+            <i>{i + 1}</i>
+          </span>
+        ))}
       </div>
     </div>
   )
 }
 
-function ShelfItem({ book, num }) {
-  const st = useBookState(book.isbn13)
-  return (
-    <a className="shelfi" href={`/book/${encodeURIComponent(book.isbn13)}`}>
-      <Cover src={book.cover_url} alt="" className="shelfi__cover" title={book.title} />
-      {num != null && <span className="shelfi__num num">{String(num).padStart(2, '0')}</span>}
-      <b className="shelfi__title">{shortTitle(book.title)}</b>
-      <span className="shelfi__by">
-        {cleanAuthor(book.author)}
-        {st?.stage ? ` · ${st.stage}` : book.categoryLabel ? ` · ${book.categoryLabel}` : ''}
-      </span>
-    </a>
-  )
+// '문학 64위, 지난주에는 187위였어요'
+function rankSentence(st) {
+  if (st?.rank_now == null) return st?.reason || ''
+  const now = `${st.cat || '분야'} ${st.rank_now}위`
+  if (st.rank_prev != null && st.rank_prev !== st.rank_now) return `${now}, 지난주에는 ${st.rank_prev}위였어요`
+  // 이유가 '문학 187위 → 64위, 7일간' 꼴이면 말로 풀어 쓴다
+  const m = (st.reason || '').match(/(\d+)위 → \d+위, (\d+)일간/)
+  return m ? `${now}, ${m[2]}일 전에는 ${m[1]}위였어요` : `지금 ${now}예요`
 }
 
-function RiseList({ books }) {
+function TodayKok({ books, keywords }) {
+  const [on, setOn] = useState(0)
+  const states = useContext(StateCtx)
+  const cur = books[Math.min(on, books.length - 1)]
+  const href = `/book/${encodeURIComponent(cur.isbn13)}`
   return (
-    <ol className="plist">
-      {books.map((b, i) => (
-        <li key={b.isbn13}>
-          <a href={`/book/${encodeURIComponent(b.isbn13)}`}>
-            <span className="plist__n num">{i + 1}</span>
-            <Cover src={b.cover_url} alt="" className="plist__cover" title={b.title} />
-            <span className="plist__t">
-              <b>{shortTitle(b.title)}</b>
-              <small>
-                {cleanAuthor(b.author)}
-                {b.categoryLabel ? ` · ${b.categoryLabel}` : ''}
-              </small>
-            </span>
-            {b.rank_diff > 0 && <span className="plist__up num">▲{b.rank_diff}</span>}
-          </a>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-// 도서관 면 (초록): 고른 지역 공공도서관에서 순위가 오른 책 + 내 도서관
-function LibPanel({ libs }) {
-  const [region, setRegion] = useStored('chaekkok.region', regionOfAddr(libs[0]?.address))
-  const [rows, setRows] = useState(null)
-  useEffect(() => {
-    if (!region) return setRows(null)
-    let off = false
-    setRows(null)
-    supabase
-      .from('v_region_books')
-      .select('isbn13,rank,prev_rank,rank_diff,new_entry,region_count,region_total,snapshot_date,prev_date,title,author,cover_url,class_name,addition_symbol')
-      .eq('region', region)
-      .limit(100)
-      .then(({ data }) => !off && setRows(data || []))
-    return () => {
-      off = true
-    }
-  }, [region])
-  const name = REGION_LIST.find(([c]) => c === region)?.[1]
-  const picks = (rows || [])
-    .filter((b) => !(b.addition_symbol || '').startsWith('7') && (b.rank_diff > 0 || b.new_entry))
-    .sort((a, b) => (b.new_entry ? 100 - b.rank : b.rank_diff) - (a.new_entry ? 100 - a.rank : a.rank_diff))
-    .slice(0, 4)
-  return (
-    <section className="ppanel ppanel--lib">
-      <div className="ppanel__top">
-        <span className="ppanel__kind">도서관</span>
-        <label className="ppanel__select">
-          <span className="sr-only">지역</span>
-          <select value={region || ''} onChange={(e) => setRegion(e.target.value || null)}>
-            <option value="">지역 선택</option>
-            {REGION_LIST.map(([c, n]) => (
-              <option key={c} value={c}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <h3>{name ? `${name} 도서관에서 요즘 많이 빌리는 책` : '우리 동네 도서관에서 요즘 많이 빌리는 책'}</h3>
-      <p className="ppanel__sub">{name ? `${name} 공공도서관 인기대출 순위에서 지난번보다 오른 책` : '지역을 고르면 그 지역 공공도서관에서 순위가 오르는 책을 보여 드려요'}</p>
-      {region && rows === null && <p className="ppanel__sub">불러오는 중이에요…</p>}
-      {picks.length > 0 && (
-        <div className="ppanel__books">
-          {picks.map((b) => (
-            <a key={b.isbn13} href={`/book/${encodeURIComponent(b.isbn13)}`}>
-              <Cover src={b.cover_url} alt="" className="ppanel__cover" title={b.title} />
-              <b>{shortTitle(b.title)}</b>
-              <small>
-                {cleanAuthor(b.author)} · {b.new_entry ? 'NEW' : `▲${b.rank_diff}`}
-              </small>
-            </a>
-          ))}
+    <section className="today">
+      <KokShelf books={books} on={on} onPick={setOn} />
+      <div className="today__text">
+        <div className="today__book" aria-live="polite">
+          <a href={href}>{shortTitle(cur.title)}</a>
+          <span>{cleanAuthor(cur.author)}</span>
+          <p>{rankSentence(states.get(cur.isbn13))}</p>
         </div>
-      )}
-      {region && rows && picks.length === 0 && <p className="ppanel__sub">아직 비교할 기록이 부족해요. 며칠 뒤에 다시 보여 드릴게요.</p>}
-      <div className="ppanel__foot">
-        {RANK_REGIONS.some((r) => r.code === region) && <a href={rankHref(name)}>{name} 인기 책 100위 →</a>}
-        {libs.length > 0 ? (
-          libs.slice(0, 3).map((l) => (
-            <a key={l.libCode} href={`/library/${l.libCode}`}>
-              {l.name} 인기 책 · 운영시간 →
-            </a>
-          ))
-        ) : (
-          <a href="/my">내 도서관 정하고 대출 가능 여부 보기 →</a>
-        )}
+        <div className="today__go">
+          <a className="pbtn pbtn--lib" href={href + '#lib'}>
+            도서관에서 빌리기
+          </a>
+          <a className="pbtn pbtn--shop" href={href + '#buy'}>
+            사기
+          </a>
+        </div>
+        <HomeWords keywords={keywords} className="hwords--wide" />
       </div>
     </section>
   )
 }
 
-// 지역 면 (남색, 2026-11-26): 대한민국 지도. 지역에 마우스를 올리면 그 지역 인기 책 3권, 누르면 30위까지 목록.
-// 자료: 정보나루 지역별 인기대출(region_popular) → v_region_map (지역마다 자기 최신 날짜의 30위까지)
-// 강원(32)·전북(35)은 정보나루 지역 인기대출이 비어 있다 (11-26 확인: 32·35는 결과 0건, 51·52는 '지역코드를 확인'). 지도에는 점선으로.
+function HomeWords({ keywords, className = '' }) {
+  if (!keywords?.words?.length) return null
+  return (
+    <p className={`hwords ${className}`}>
+      <span>{keywords.monthLabel}에 자주 나온 말</span>
+      {keywords.words.slice(0, 4).map((k) => (
+        <a key={k.word} href={keywordHref(k.word)}>
+          {k.word}
+        </a>
+      ))}
+    </p>
+  )
+}
+
+function RiseList({ books }) {
+  const states = useContext(StateCtx)
+  return (
+    <ol className="rlist">
+      {books.map((b) => {
+        const st = states.get(b.isbn13)
+        return (
+        <li key={b.isbn13}>
+          <a href={`/book/${encodeURIComponent(b.isbn13)}`}>
+            <Cover src={b.cover_url} alt="" className="rlist__cover" title={b.title} />
+            <span className="rlist__t">
+              <b>{shortTitle(b.title)}</b>
+              <small>{cleanAuthor(b.author)}</small>
+            </span>
+            <span className="rlist__n">
+              {b.rank_diff > 0 && <b>▲ {b.rank_diff}</b>}
+              {st?.rank_now != null && <small>{st.cat} {st.rank_now}위</small>}
+            </span>
+          </a>
+        </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+// 우리 동네 인기 책: 정보나루 지역별 인기대출(v_region_map, 지역마다 30위까지) 가운데 앞 다섯 권.
+// 강원(32)·전북(35)은 정보나루 지역 자료가 비어 있어 고를 수 없게 한다 (11-26 확인)
 const REGION_NO_DATA = new Set(['32', '35'])
-function RegionMapPanel() {
-  const [shape, setShape] = useState(null)
+const REGION_TABS = ['11', '31', '23', '21']
+function RegionBooks({ libs }) {
+  const [stored, setRegion] = useStored('chaekkok.region', regionOfAddr(libs[0]?.address))
+  const region = stored && !REGION_NO_DATA.has(stored) ? stored : '11'
   const [rows, setRows] = useState(null)
-  const [sel, setSel] = useStored('chaekkok.region', '11')
-  const [hover, setHover] = useState(null) // { code, x, y }
-  const wrapRef = useRef(null)
-  const listRef = useRef(null)
   useEffect(() => {
     let off = false
-    import('./koreaMap.js').then((m) => !off && setShape(m))
     supabase
       .from('v_region_map')
       .select('region,rank,isbn13,title,author,cover_url,addition_symbol')
@@ -1109,142 +1017,67 @@ function RegionMapPanel() {
       off = true
     }
   }, [])
-  const byRegion = useMemo(() => {
-    const m = {}
-    for (const r of rows || []) {
-      if ((r.addition_symbol || '').startsWith('7')) continue // 어린이 책은 뺀다 (다른 면과 같게)
-      ;(m[r.region] ||= []).push(r)
-    }
-    return m
-  }, [rows])
   const nameOf = (c) => REGION_LIST.find(([k]) => k === c)?.[1] || ''
-  const onMove = (code) => (e) => {
-    const box = wrapRef.current?.getBoundingClientRect()
-    if (!box) return
-    setHover({ code, x: e.clientX - box.left, y: e.clientY - box.top, w: box.width })
-  }
-  const pick = (code) => {
-    setSel(code)
-    setHover(null)
-    if (listRef.current) listRef.current.scrollTop = 0
-  }
-  const selList = byRegion[sel] || []
-  const tip = hover && (byRegion[hover.code] || [])
+  const tabs = REGION_TABS.includes(region) ? REGION_TABS : [region, ...REGION_TABS.slice(0, 3)]
+  const list = (rows || []).filter((r) => r.region === region && !(r.addition_symbol || '').startsWith('7')).slice(0, 5)
   return (
-    <section className="ppanel ppanel--shop ppanel--map">
-      <div className="ppanel__top">
-        <span className="ppanel__kind">지역</span>
+    <HSec title="우리 동네 인기 책" more={RANK_REGIONS.some((r) => r.code === region) ? { href: rankHref(nameOf(region)), label: `${nameOf(region)} 100위` } : null} className="hregion">
+      <div className="utabs" role="group" aria-label="지역 고르기">
+        {tabs.map((c) => (
+          <button key={c} type="button" className={c === region ? 'is-on' : ''} aria-pressed={c === region} onClick={() => setRegion(c)}>
+            {nameOf(c)}
+          </button>
+        ))}
+        <label className="utabs__more">
+          <span className="sr-only">다른 지역 고르기</span>
+          <select value="" onChange={(e) => e.target.value && setRegion(e.target.value)}>
+            <option value="">다른 지역</option>
+            {REGION_LIST.filter(([c]) => !tabs.includes(c) && !REGION_NO_DATA.has(c)).map(([c, n]) => (
+              <option key={c} value={c}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
-      <h3>지역별 인기 책</h3>
-      <p className="ppanel__sub">지역에 마우스를 올리면 인기 책 3권, 누르면 그 지역 순위를 보여 드려요</p>
-      <div className="rmap">
-        <div className="rmap__map" ref={wrapRef} onMouseLeave={() => setHover(null)}>
-          {shape ? (
-            <svg viewBox={shape.KOREA_VIEWBOX} role="img" aria-label="대한민국 시·도 지도">
-              {Object.entries(shape.KOREA_PATHS).map(([code, d]) => {
-                const none = REGION_NO_DATA.has(code)
-                return (
-                  <path
-                    key={code}
-                    d={d}
-                    className={`rmap__r${none ? ' is-none' : ''}${sel === code ? ' is-sel' : ''}${hover?.code === code ? ' is-hover' : ''}`}
-                    onMouseMove={onMove(code)}
-                    onClick={() => !none && pick(code)}
-                    tabIndex={none ? -1 : 0}
-                    role="button"
-                    aria-label={`${nameOf(code)}${none ? ' (자료 없음)' : ''}`}
-                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !none && (e.preventDefault(), pick(code))}
-                  />
-                )
-              })}
-            </svg>
-          ) : (
-            <div className="rmap__ph" />
-          )}
-          {hover && (
-            <div
-              className={`rmap__tip${hover.y < 170 ? ' is-below' : ''}`}
-              style={{ left: Math.min(Math.max(hover.x, 106), Math.max(hover.w - 106, 106)), top: hover.y }}
-            >
-              <b>{nameOf(hover.code)}</b>
-              {REGION_NO_DATA.has(hover.code) ? (
-                <small>정보나루에 이 지역 대출 자료가 없어요</small>
-              ) : tip.length ? (
-                <ol>
-                  {tip.slice(0, 3).map((b, i) => (
-                    <li key={b.isbn13}>
-                      <span className="num">{i + 1}</span>
-                      <Cover src={b.cover_url} alt="" className="rmap__tipcover" title={b.title} />
-                      <span>{shortTitle(b.title)}</span>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <small>{rows === null ? '불러오는 중이에요…' : '오늘은 자료가 없어요'}</small>
-              )}
-            </div>
-          )}
-        </div>
-        <div className="rmap__side">
-          <p className="rmap__name">
-            {nameOf(sel)} <small>공공도서관 인기대출</small>
-          </p>
-          {rows === null ? (
-            <p className="ppanel__sub">불러오는 중이에요…</p>
-          ) : selList.length ? (
-            <ol className="rmap__list" ref={listRef}>
-              {selList.map((b, i) => (
-                <li key={b.isbn13}>
-                  <a href={`/book/${encodeURIComponent(b.isbn13)}`}>
-                    <span className="num">{i + 1}</span>
-                    <span className="rmap__t">
-                      <b>{shortTitle(b.title)}</b>
-                      <small>{cleanAuthor(b.author)}</small>
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="ppanel__sub">이 지역은 오늘 자료가 없어요.</p>
-          )}
-        </div>
-      </div>
-      <div className="ppanel__foot">
-        <span>최근 30일 대출 기준 · 어린이 책 제외 · 강원·전북은 정보나루에 지역 자료가 없어요</span>
-        <span className="rmap__credit">
-          지도:{' '}
-          <a href="https://mapsvg.com/maps/south-korea" target="_blank" rel="noopener noreferrer">
-            MapSVG
-          </a>{' '}
-          (CC BY 4.0)
-        </span>
-      </div>
-    </section>
-  )
-}
-
-function PlainKeyword({ keywords }) {
-  if (!keywords || !keywords.words.length) return null
-  const [top, ...rest] = keywords.words
-  return (
-    <PSec title={`${keywords.monthLabel}의 키워드`} note="요즘 뜨는 책 소개 기준" className="pkw">
-      <div className="pkw__body">
-        <a className="pkw__word" href={keywordHref(top.word)}>
-          {top.word}
-        </a>
-        <p>
-          요즘 뜨는 책{top.books ? ` ${top.books}권` : ''}의 소개에 가장 많이 나온 말이에요.
-          <br />
-          {rest.slice(0, 6).map((k, i) => (
-            <span key={k.word}>
-              {i > 0 && ' · '}
-              <a href={keywordHref(k.word)}>#{k.word}</a>
-            </span>
+      {rows === null ? (
+        <p className="hsec__state">불러오는 중이에요…</p>
+      ) : list.length ? (
+        <ol className="crow">
+          {list.map((b, i) => (
+            <li key={b.isbn13}>
+              <a href={`/book/${encodeURIComponent(b.isbn13)}`}>
+                <Cover src={b.cover_url} alt="" className="crow__cover" title={b.title} />
+                <span>
+                  <b>{i + 1}</b> {shortTitle(b.title)}
+                </span>
+              </a>
+            </li>
           ))}
-        </p>
-      </div>
-    </PSec>
+        </ol>
+      ) : (
+        <p className="hsec__state">이 지역은 오늘 자료가 없어요.</p>
+      )}
+      {libs.length > 0 ? (
+        <div className="mylib mylib--list">
+          {libs.slice(0, 3).map((l) => (
+            <a key={l.libCode} href={`/library/${l.libCode}`}>
+              <span>{l.name}</span>
+              <b>인기 책 보기</b>
+            </a>
+          ))}
+        </div>
+      ) : (
+        <a className="mylib" href="/my">
+          <span>
+            자주 가는 도서관을 정해 두면
+            <br />
+            빌릴 수 있는 책인지 바로 보여요
+          </span>
+          <b>정하기</b>
+        </a>
+      )}
+    </HSec>
   )
 }
 
@@ -1268,11 +1101,12 @@ function StaleNote({ at }) {
   )
 }
 
-function Home({ feed, keywords, loading, error, stale, upcoming, hitStats, unread, libs }) {
-  const wide = useWide()
+function Home({ feed, keywords, loading, error, stale, hitStats, unread, libs }) {
   const top5 = dedupeSame(feed.composite.filter((b) => !isChildBook(b))).slice(0, 5)
-  const topKeys = new Set(top5.map((b) => shortTitle(b.title)))
-  const rising = dedupeSame(feed.rising.filter((b) => !isChildBook(b) && !topKeys.has(shortTitle(b.title)))).slice(0, 5)
+  const used = new Set(top5.map((b) => shortTitle(b.title)))
+  const rising = dedupeSame(feed.rising.filter((b) => !isChildBook(b) && !used.has(shortTitle(b.title)))).slice(0, 5)
+  rising.forEach((b) => used.add(shortTitle(b.title)))
+  const tasteCovers = dedupeSame(feed.composite.filter((b) => b.cover_url && !isChildBook(b) && !used.has(shortTitle(b.title)))).slice(0, 5)
   return (
     <>
       <header className="topbar">
@@ -1284,47 +1118,54 @@ function Home({ feed, keywords, loading, error, stale, upcoming, hitStats, unrea
           <a className={`iconbtn bellbtn${unread ? ' has-new' : ''}`} href="/alerts" aria-label={unread ? `새 알림 ${unread}개` : '알림'}>
             {Icon.bell(unread > 0)}
           </a>
-          <a className="iconbtn" href="/search" aria-label="책 검색">
-            {Icon.search()}
-          </a>
         </span>
       </header>
-      <div className="phome">
+      <div className="home2">
+        <div className="home2__find">
+          <a className="findbox" href="/search">
+            {Icon.search()}
+            <span>책 제목이나 작가</span>
+          </a>
+          <HomeWords keywords={keywords} />
+        </div>
         {loading && <Loading />}
         {error && <LoadError />}
         <StaleNote at={stale} />
-        <p className="phome__slogan">
-          도서관과 서점 사이, <b>책콕</b>
-        </p>
         {!loading && !error && top5.length > 0 && (
           <>
-            <PlainKeyword keywords={keywords} />
-            {/* 오늘의 콕 TOP 5: 넓은 화면도 폰처럼 돌아가는 표지 넘기기 (2026-11-26) */}
-            <PSec title="오늘의 콕 TOP 5" more={{ href: '/trend', label: '트렌드 전체 →' }} className="ptop5" cat>
-              <TopCarousel books={top5} wide={wide} />
-            </PSec>
-            {/* 도서관·지역 지도 두 면: TOP 5 바로 아래로 (2026-11-26) */}
-            <div className="phome__panels">
-              <LibPanel libs={libs || []} />
-              <RegionMapPanel />
+            <TodayKok books={top5} keywords={keywords} />
+            <div className="home2__cols">
+              <div>
+                {rising.length > 0 && (
+                  <HSec title="지난주보다 많이 빌려 간 책" more={{ href: '/trend/rising', label: '전체 순위' }}>
+                    <RiseList books={rising} />
+                  </HSec>
+                )}
+              </div>
+              <div>
+                <RegionBooks libs={libs || []} />
+              </div>
+              <div>
+                <HSec title="취향에 맞는 책 찾기">
+                  <a className="htaste" href="/taste">
+                    <span className="htaste__row">
+                      {tasteCovers.map((b) => (
+                        <Cover key={b.isbn13} src={b.cover_url} alt="" className="htaste__cover" title={b.title} />
+                      ))}
+                    </span>
+                    <span className="htaste__btn">끌리는 표지 다섯 권 고르기</span>
+                  </a>
+                </HSec>
+              </div>
+              <div>
+                <TasteTop />
+                {hitStats?.matured_total ? (
+                  <a className="home2__hits" href="/hits">
+                    책콕이 미리 알아본 책들
+                  </a>
+                ) : null}
+              </div>
             </div>
-            <div className="phome__row phome__row--half">
-              <PSec title="대출 급상승" note="지난주 대비" className="phome__rise">
-                <RiseList books={rising} />
-              </PSec>
-              <PSec title="내 취향 찾기" note="1분이면 돼요" className="ptaste">
-                <p>끌리는 표지 다섯 권을 고르면, 지금 뜨는 책 가운데 취향에 맞는 책을 골라 드려요.</p>
-                <a className="plink" href="/taste">
-                  시작하기 →
-                </a>
-              </PSec>
-            </div>
-            <TasteTop />
-            {hitStats?.matured_total ? (
-              <a className="phit" href="/hits">
-                책콕이 먼저 알아본 책은 실제로 떴을까요? <b>적중 기록 보기 →</b>
-              </a>
-            ) : null}
           </>
         )}
       </div>
@@ -3046,30 +2887,29 @@ function rankJourney(rows) {
   return `${now.cat || '분야'} ${now.rank_now}위 · ${days}일 만에 ${worst.rank_now}위 → ${now.rank_now}위`
 }
 
-// 책 상세 한 줄 요약: 순위 흐름 · 단계 · 대출 증가 · 많이 빌린 독자를 한 문장으로 (2026-11-24)
-// 예: "사회과학 166위에서 14일 만에 41위로 오른 떠오름 단계 책으로, 10월 대출이 9월의 약 14배로 늘었고 40대 여성이 가장 많이 빌려요."
-function bookOneLiner({ cat, rankNow, journey, stage, lastM, prevM, monthOf, topGrp }) {
+// 책 상세 첫 문장: 순위가 어떻게 움직였는지 · 누가 많이 빌리는지 (2026-12-23 다시 씀)
+// 예: "일주일 새 문학 187위에서 64위로 올랐어요. 40대 여성이 가장 많이 빌려 갔어요."
+function BookLead({ cat, rankNow, deepRank, journey, topGrp }) {
   const j = journey && journey.match(/(\d+)일 만에 (\d+)위 → (\d+)위/)
-  const head = j
-    ? `${cat} ${j[2]}위에서 ${j[1]}일 만에 ${j[3]}위로 오른`
-    : rankNow != null
-      ? `${cat} ${rankNow}위인`
-      : ''
-  const kind = stage ? `${stage} 단계 책` : '책'
-  const parts = []
-  if (lastM?.loanCnt && prevM?.loanCnt) {
-    const r = lastM.loanCnt / prevM.loanCnt
-    const a = monthOf(lastM)
-    const b = monthOf(prevM)
-    if (r >= 2) parts.push(`${a}월 대출이 ${b}월의 약 ${Math.round(r)}배로 늘었고`)
-    else if (r >= 1.1) parts.push(`${a}월 대출이 ${b}월보다 ${Math.round((r - 1) * 100)}% 늘었고`)
-  }
-  if (topGrp) parts.push(`${grpLab(topGrp)}이 가장 많이 빌려요`)
-  if (!head && !parts.length) return null
-  const lead = `${head ? head + ' ' : ''}${kind}`
-  if (!parts.length) return `${lead}이에요.`
-  const tail = parts.join(' ').replace(/늘었고$/, '늘었어요')
-  return `${lead}으로, ${tail}.`
+  const rank = j ? (
+    <>
+      {j[1] === '7' ? '일주일' : `${j[1]}일`} 새 {cat} {j[2]}위에서 <b>{j[3]}위</b>로 올랐어요.
+    </>
+  ) : rankNow != null ? (
+    <>
+      지금 {cat} <b>{rankNow}위</b>예요.
+    </>
+  ) : deepRank ? (
+    <>
+      최근 30일 대출로는 {cat} <b>{deepRank.rank}위</b>예요.
+    </>
+  ) : null
+  if (!rank && !topGrp) return null
+  return (
+    <p className="bd__lead">
+      {rank} {topGrp && `${grpLab(topGrp)}이 가장 많이 빌려 갔어요.`}
+    </p>
+  )
 }
 
 // 책 상세: 4단계(포착 → 떠오름 → 확산 → 스테디) 한 줄 그래프에 지금 단계 표시 (2026-11-24)
@@ -3291,7 +3131,7 @@ function NextReads({ isbn, co, coverOf, recs, words }) {
   return (
     <section className="bk-shelf bk-next rise" style={{ animationDelay: '0.3s' }}>
       <div className="bk-next__head">
-        <h2 className="h2 display">다음에 읽을 책</h2>
+        <h2 className="h2 display">이 책과 같이 빌려 간 책</h2>
         <div className="bk-deep__tabs" role="tablist">
           {tabs.map((t) => (
             <button key={t.id} role="tab" aria-selected={cur.id === t.id} className={cur.id === t.id ? 'is-on' : ''} onClick={() => setTab(t.id)}>
@@ -3355,47 +3195,41 @@ function RegionRank({ isbn, libs }) {
     if (IS_BOT) return
     let off = false
     setRows(null)
-    supabase
-      .from('v_region_books')
-      .select('region,rank,rank_diff,new_entry,region_total,snapshot_date')
-      .eq('isbn13', isbn)
-      .then(({ data }) => !off && setRows(data || []))
+    shared(`region:${isbn}`, () =>
+      supabase
+        .from('v_region_books')
+        .select('region,rank,rank_diff,new_entry,region_total,snapshot_date')
+        .eq('isbn13', isbn)
+        .then(({ data }) => data || []),
+    ).then((data) => !off && setRows(data))
     return () => {
       off = true
     }
   }, [isbn])
-  if (!rows || rows.length === 0) return null
+  if (!rows) return <p className="hsec__state">불러오는 중이에요…</p>
   const nameOf = (c) => REGION_LIST.find(([k]) => k === c)?.[1] || c
   const list = rows.slice().sort((a, b) => (a.region === region ? -1 : b.region === region ? 1 : a.rank - b.rank))
-  const mine = rows.find((r) => r.region === region)
-  const total = rows[0].region_total || RANK_REGIONS.length
-  const d = rows[0].snapshot_date
   return (
-    <section className="card regionrank">
-      <h2 className="h3">{mine ? `${nameOf(region)}에서는 ${mine.rank}위` : '우리 동네에서는 몇 등?'}</h2>
-      <p className="sub small">
-        시도별 공공도서관 인기대출 100위 기준 · {total}곳 중 {rows.length}곳에서 순위권
-        {d ? ` · ${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : ''}
-        {!mine && region ? ` · ${nameOf(region)}${(nameOf(region).charCodeAt(nameOf(region).length - 1) - 0xac00) % 28 ? '은' : '는'} 100위 밖` : ''}
-      </p>
-      <div className="chips chips--wrap" style={{ marginTop: 8 }}>
+    <div className="bregion">
+      {list.length === 0 && <p>아직 인기대출 100위 안에 든 지역이 없어요.</p>}
+      <ul>
         {list.map((r) => (
-          <a key={r.region} className={`chip${r.region === region ? ' is-on' : ''}`} href={rankHref(nameOf(r.region))}>
-            {nameOf(r.region)} {r.rank}위{r.new_entry ? ' NEW' : r.rank_diff > 0 ? ` ▲${r.rank_diff}` : ''}
-          </a>
+          <li key={r.region}>
+            <a href={rankHref(nameOf(r.region))}>
+              <b>{r.rank}위</b>
+              <span>{nameOf(r.region)}</span>
+              <small className={r.new_entry || r.rank_diff > 0 ? 'is-up' : ''}>{r.new_entry ? '새로 들어옴' : r.rank_diff > 0 ? `▲ ${r.rank_diff}` : ''}</small>
+            </a>
+          </li>
         ))}
-      </div>
-    </section>
+      </ul>
+      <p className="bd__fine">시도별 공공도서관 인기대출 100위 안에 든 지역만 보여요. ▲는 지난주보다 오른 계단 수예요.</p>
+    </div>
   )
 }
 
-function DetailSide({ wide, children }) {
-  return wide ? <div className="detail__side">{children}</div> : children
-}
-function DetailMain({ wide, children }) {
-  return wide ? <div className="detail__main">{children}</div> : children
-}
-
+// 책 상세 (2026-12-23 개편): 표지와 책냥이 → 첫 문장 → 빌리기·사기 → 이야기 → 얼마나 읽히고 있나 → 같이 빌려 간 책
+// 넓은 화면은 왼쪽에 표지·빌리기, 오른쪽에 나머지를 둔다.
 function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, hits }) {
   const wide = useWide()
   const { book, usage, coCovers, loading, base, deepRank } = useBook(isbn, index)
@@ -3403,64 +3237,47 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
   const rankHist = useRankHistory(isbn)
   const recs = useBookRecs(isbn)
   const videos = useBookVideos(isbn)
+  const stateMap = useContext(StateCtx)
   const [vidPlaying, setVidPlaying] = useState(false)
-  const [chartPage, setChartPage] = useState(0)
-  useEffect(() => { setVidPlaying(false); setChartPage(0) }, [isbn])
-  const keywords = cleanKeywords(usage?.keywords).slice(0, 8)
-  const libRef = useRef(null)
-  const actRef = useRef(null)
+  const [way, setWay] = useState('lib')
+  const [tab, setTab] = useState(null) // 고르기 전에는 자료가 있는 첫 탭
   const [shared, setShared] = useState(false)
+  const [wake, setWake] = useState(0)
   const [barOn, setBarOn] = useState(false)
-  const [page, setPage] = useState(0)
-  const [pageH, setPageH] = useState(null)
-  const pageEls = useRef([])
-  const pagesRef = useRef(null)
-  useEffect(() => setPage(0), [isbn])
+  const wayRef = useRef(null)
+  const jumpRef = useRef(false)
   useEffect(() => {
-    const el = pageEls.current[page]
-    if (!wide || !el || typeof ResizeObserver === 'undefined') return setPageH(null)
-    const ro = new ResizeObserver(() => setPageH(el.offsetHeight))
-    ro.observe(el)
-    setPageH(el.offsetHeight)
-    return () => ro.disconnect()
-  }, [page, wide, isbn, !!book])
+    setVidPlaying(false)
+    setWay('lib')
+    setTab(null)
+    jumpRef.current = false
+  }, [isbn])
+  // 빌리기·사기 칸이 위로 지나가면 폰 아래에 고정 버튼을 띄운다
   useEffect(() => {
-    const el = actRef.current
+    const el = wayRef.current
     if (!el || typeof IntersectionObserver === 'undefined') return
-    // 위쪽 버튼이 지나가면 아래 고정 버튼을 띄우고, 도서관·서점 칸이 화면에 보이면 다시 숨긴다 (같은 버튼이 두 번 보이지 않게)
-    const seen = { act: true, lib: false, buy: false }
-    const io = new IntersectionObserver((ents) => {
-      for (const e of ents) {
-        const k = e.target === el ? 'act' : e.target === libRef.current ? 'lib' : 'buy'
-        seen[k] = k === 'act' ? e.isIntersecting || e.boundingClientRect.top >= 0 : e.isIntersecting
-      }
-      setBarOn(!seen.act && !seen.lib && !seen.buy)
-    })
+    const io = new IntersectionObserver(([e]) => setBarOn(!e.isIntersecting && e.boundingClientRect.top < 0))
     io.observe(el)
-    if (libRef.current) io.observe(libRef.current)
-    if (buyRef.current) io.observe(buyRef.current)
     return () => io.disconnect()
-  }, [book?.isbn13])
+  }, [book?.isbn13, wide])
   useEffect(() => {
     if (book) setPageMeta(`${shortTitle(book.title)}${cleanAuthor(book.author) ? ' — ' + cleanAuthor(book.author) : ''} | 책콕`, `/book/${book.isbn13}`)
   }, [book])
-  const buyRef = useRef(null)
-  const [libOpen, setLibOpen] = useState(false)
-  const [heartKey, setHeartKey] = useState(0)
-  const p = useCountUp(isbn)
-  const stateMap = useContext(StateCtx)
-  const back = () => (window.history.length > 1 ? window.history.back() : go('/'))
+  const goWay = (w) => {
+    setWay(w)
+    wayRef.current?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' })
+  }
   // 홈에서 '빌리기/사기'로 들어오면 그 칸으로 바로 내려간다
-  const jumpRef = useRef(false)
   useEffect(() => {
     if (jumpRef.current || !book) return
-    const h = window.location.hash
-    const el = h === '#lib' ? libRef.current : h === '#buy' ? buyRef.current : null
-    if (el) {
-      jumpRef.current = true
-      setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300)
-    }
-  })
+    const w = { '#lib': 'lib', '#buy': 'buy' }[window.location.hash]
+    if (!w) return
+    jumpRef.current = true
+    setWay(w)
+    const t = setTimeout(() => goWay(w), 300)
+    return () => clearTimeout(t)
+  }, [book?.isbn13]) // eslint-disable-line react-hooks/exhaustive-deps
+  const back = () => (window.history.length > 1 ? window.history.back() : go('/'))
   if (!book) {
     return (
       <div className="detail">
@@ -3475,36 +3292,19 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
   // 함께 빌린 책: 흔한 책 보정 순(book_recs)이 있으면 그 순서, 없으면 정보나루 순서
   const coSrc = recs?.co?.length ? recs.co : usage?.co_loan || []
   const co = coSrc.filter((c, i, a) => c.title && a.findIndex((x) => shortTitle(x.title) === shortTitle(c.title)) === i).slice(0, 10)
+  const keywords = cleanKeywords(usage?.keywords).slice(0, 8)
   const st = stateMap.get(book.isbn13)
-  const cat = st?.cat || ev?.cat || '분야'
+  const cat = st?.cat || ev?.cat || topCategory(book.classNameFull) || '분야'
   const rankNow = st?.rank_now ?? ev?.rank_now
   const subtitle = subtitleOf(book.title)
   const pub = base?.publisher || book.publisher
   const year = base?.pub_year || book.pub_year
   const hist = (usage?.loan_history || []).filter((h) => h.loanCnt != null)
-  const lastM = hist[hist.length - 1]
-  const prevM = hist[hist.length - 2]
-  const monthOf = (m) => Number((m?.month?.match(/(\d+)월/) || [])[1])
-  const journey = rankJourney(rankHist)
   const topGrp = [...(usage?.loan_grps || [])].filter((x) => x.age && x.gender && x.loanCnt > 0).sort((a, b) => b.loanCnt - a.loanCnt)[0]
-  const statItems = [
-    rankNow != null
-      ? { k: `${cat} 순위`, v: `${rankNow}위`, s: ev?.rank_prev ? `지난주 ${ev.rank_prev}위` : '' }
-      : { k: '분야 순위', v: '순위 밖', s: '인기대출 목록에 없어요' },
-    lastM
-      ? {
-          k: `${monthOf(lastM)}월 대출`,
-          v: `${lastM.loanCnt.toLocaleString()}회`,
-          s: prevM?.loanCnt ? `${monthOf(prevM)}월보다 ${lastM.loanCnt >= prevM.loanCnt ? '+' : ''}${Math.round((lastM.loanCnt / prevM.loanCnt - 1) * 100)}%` : '',
-        }
-      : book.loan_count != null
-        ? { k: '30일 대출', v: `${Math.round(book.loan_count * p).toLocaleString()}회`, s: '' }
-        : null,
-    topGrp ? { k: '많이 빌린 사람', v: grpLab(topGrp), s: '', text: true } : ev?.regions ? { k: '인기 지역', v: `${ev.regions}곳`, s: '' } : null,
-  ].filter(Boolean)
+  const ranked = (rankHist || []).filter((x) => x.rank_now != null)
   const onHeart = () => {
     toggleWish(book)
-    setHeartKey((k) => k + 1)
+    setWake((k) => k + 1)
   }
   const onShare = async () => {
     const url = `${window.location.origin}/book/${encodeURIComponent(book.isbn13)}`
@@ -3519,232 +3319,174 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
       /* 공유 취소 */
     }
   }
-  // 넓은 화면은 흰 박스를 3쪽(개요 → 데이터 → 빌리기·사기)으로 넘기고, 폰은 위에서 아래로 이어 붙인다
-  const goPage = (n) => {
-    setPage(n)
-    const el = pagesRef.current
-    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-  const openLib = () => (wide ? goPage(2) : setLibOpen(true))
-  const toBuy = () => (wide ? goPage(2) : buyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-  const stageIdx = st?.stage ? STAGES.indexOf(st.stage) : -1
-  const PAGES = ['한눈에', '데이터로 보기', '빌리기 · 사기']
-  const pageProps = (i) => ({
-    ref: (el) => (pageEls.current[i] = el),
-    'aria-hidden': wide && page !== i ? true : undefined,
-    inert: wide && page !== i ? '' : undefined,
-  })
-  const hasData = hist.length > 1 || (usage?.loan_grps || []).length > 0
+  const ShareBtn = (
+    <button type="button" className="iconbtn" onClick={onShare} aria-label={shared ? '링크를 복사했어요' : '공유'} title={shared ? '링크를 복사했어요' : '공유'}>
+      {shared ? <span className="bk-round__done">✓</span> : <BkShareIcon />}
+    </button>
+  )
 
-  const scrollTo = (r) => r.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  const facts = [
-    rankNow != null ? ['분야 순위', <>{cat} {rankNow}위{journey ? <span className="pd__dim">{journey.split(' · ')[1]}</span> : ev?.rank_prev ? <span className="pd__dim">지난번 {ev.rank_prev}위</span> : null}</>] : deepRank ? ['분야 순위', <>{cat} {deepRank.rank}위<span className="pd__dim">최근 30일 대출</span></>] : ['분야 순위', <span className="pd__dim">1000위 밖</span>],
-    lastM ? [`${monthOf(lastM)}월 대출`, <>{lastM.loanCnt.toLocaleString()}회{prevM?.loanCnt ? <span className="pd__dim">{monthOf(prevM)}월보다 {lastM.loanCnt >= prevM.loanCnt ? '+' : ''}{Math.round((lastM.loanCnt / prevM.loanCnt - 1) * 100).toLocaleString()}%</span> : null}</>] : null,
-    topGrp ? ['많이 빌린 독자', grpLab(topGrp)] : null,
-    st?.stage ? ['트렌드 단계', <>{st.stage}{st.reason ? <span className="pd__dim">{st.reason}</span> : null}</>] : null,
-    st?.first_spotted ? ['책콕이 처음 포착', fmtDate(st.first_spotted)] : null,
-  ].filter(Boolean)
-  const oneLiner = bookOneLiner({ cat, rankNow, journey, stage: st?.stage, lastM, prevM, monthOf, topGrp })
-  const BuyList = (
-    <div className="pd__buy" id="buy" ref={buyRef}>
-      <p className="pd__kind">서점</p>
-      <h2 className="pd__h">새 책으로 사기</h2>
-      <p className="pd__note">도서정가제로 값은 같아요. 배송과 적립만 비교하세요.</p>
-      <div className="pd__shops">
-        {shopLinks(book.isbn13).map((sh) => (
-          <a key={sh.id} href={sh.url} target="_blank" rel="noopener noreferrer sponsored">
-            <span>{sh.name}</span>
-            <span className="pd__dim">{sh.direct ? '바로가기 →' : '검색 →'}</span>
-          </a>
-        ))}
-      </div>
-      <p className="pd__isbn">
-        ISBN {firstIsbn(book.isbn13)} <CopyIsbn isbn={firstIsbn(book.isbn13)} />
-      </p>
-      {COUPANG_BANNER && (
-        <a className="adbanner" href={COUPANG_BANNER.href} target="_blank" rel="noopener sponsored" referrerPolicy="unsafe-url">
-          <img src={COUPANG_BANNER.img} alt={COUPANG_BANNER.alt} width={COUPANG_BANNER.w} height={COUPANG_BANNER.h} loading="lazy" />
-        </a>
-      )}
-      {COUPANG_AFFILIATE && <p className="pd__fine">{AFFILIATE_NOTICE}</p>}
+  const Stage = (
+    <div className="bd__stage">
+      <Cover src={book.cover_url} alt={shortTitle(book.title)} className="bd__cover" title={book.title} big />
+      <Cat pose="sit" wakeKey={wake} />
     </div>
   )
 
-  return (
-    <div className="detail pd">
-      <header className="detail__bar pd__bar">
-        <button className="iconbtn" onClick={back} aria-label="뒤로">{Icon.back()}</button>
-      </header>
-
-      <div className="pd__grid">
-        <aside className="pd__side">
-          <div className="pd__stage">
-            <Cover src={book.cover_url} alt={shortTitle(book.title)} className="pd__cover" title={book.title} />
-            <KokCat className="kokcat--stage" />
-            <div className="pd__quick">
-              <button className={saved ? 'is-on' : ''} onClick={onHeart} aria-pressed={saved} aria-label={saved ? '콕 했어요' : '콕 하기'} title={saved ? '콕 했어요' : '콕 하기'}>
-                {Icon.ginkgo(saved, 20)}
-              </button>
-              <button onClick={onShare} aria-label={shared ? '링크를 복사했어요' : '공유'} title={shared ? '링크를 복사했어요' : '공유'}>
-                {shared ? <span className="bk-round__done">✓</span> : <BkShareIcon />}
-              </button>
-            </div>
-          </div>
-          <div className="pd__acts" ref={actRef}>
-            <button className="pbtn pbtn--lib" onClick={() => scrollTo(libRef)}>
-              도서관에서 빌리기
-            </button>
-            <button className="pbtn pbtn--shop" onClick={() => scrollTo(buyRef)}>
-              서점에서 사기
-            </button>
-          </div>
-          {wide && BuyList}
-        </aside>
-
-        <div className="pd__main">
-          <div className={`pd__head${videos.length ? ' has-vid' : ''}${vidPlaying ? ' is-playing' : ''}`}>
-            <div className="pd__headtxt">
-              <p className="pd__crumb">
-                <a href="/trend">트렌드</a>{cat !== '분야' ? ` / ${cat}` : ''}
-                {st?.stage && (
-                  <>
-                    {' '}/ <span className="pd__stagel">{st.stage} 단계</span>
-                  </>
-                )}
-              </p>
-              <h1 className="pd__title">{shortTitle(book.title)}</h1>
-              {subtitle && <p className="pd__sub">{subtitle}</p>}
-              <p className="pd__by">
-                {cleanAuthor(book.author)}
-                {pub ? ` · ${pub}` : ''}
-                {year ? ` · ${year}` : ''}
-              </p>
-              {keywords.length > 0 && (
-                <p className="pd__tags">
-                  {keywords.slice(0, 5).map((k) => (
-                    <a key={k.word} href={keywordHref(k.word)}>
-                      #{k.word}
-                    </a>
-                  ))}
-                </p>
-              )}
-            </div>
-            {videos.length > 0 && <BookVideo key={isbn} videos={videos} playing={vidPlaying} setPlaying={setVidPlaying} />}
-          </div>
-          {/* 한 줄 요약: 제목·영상 줄 아래에 가로로 꽉 차게 (영상 밑까지 이어지게) */}
-          {oneLiner && <p className="pd__oneline">{oneLiner}</p>}
-
-          <div className="pd__stack">
-            <section className="pd__intro">
-              <div className="psec__head">
-                <h2>책 소개</h2>
-              </div>
-              {book.description ? (
-                <BookIntro text={book.description} label={false} key={'d' + isbn} />
-              ) : (
-                <p className="pd__dim">{loading ? '책 소개를 불러오고 있어요…' : '아직 책 소개가 없어요.'}</p>
-              )}
-              {book.external && <p className="pd__fine">아직 책콕 순위 기록이 없는 책이에요. 기본 정보와 표지는 도서관 정보나루 도서 정보예요.</p>}
-            </section>
-            {/* 상세 정보: 가로 한 줄 (2026-11-24) */}
-            <section className="pd__facts pd__facts--row">
-              <dl>
-                {facts.map(([k, v]) => (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="pd__factsub">
-                <StageLine stage={st?.stage} />
-                <div className="pd__factside">
-                  {st?.stage && st.stage !== '스테디' && <WhyRising isbn={book.isbn13} />}
-                  <Forecast st={st} compact />
-                </div>
-              </div>
-            </section>
-          </div>
-
-          {/* 1쪽: 성별·연령별 인기, 2쪽(그 뒤): 순위 흐름 | 월별 대출 좌우 반반. ‹ › 로 넘긴다 (2026-11-24) */}
-          {(() => {
-            const who = (usage?.loan_grps || []).length > 0
-            const pair = (
-              <div className="pd__two pd__data pd__data--pair">
-                <RankChart embedded isbn={book.isbn13} firstSpotted={st?.first_spotted} hit={hits?.get(book.isbn13)} />
-                {hist.length > 1 && <LoanChart bare history={usage?.loan_history} motionKey={isbn + (usage ? 'u' : '') + chartPage} />}
-              </div>
-            )
-            if (!who) return pair
-            const page = chartPage === 1 ? 1 : 0
-            return (
-              <div className="pd__data pd__data--pager">
-                <div className="fpager" aria-label="그래프 넘겨 보기">
-                  <span className="fpager__label">{page === 0 ? '다음 쪽: 순위 흐름 · 월별 대출' : '앞 쪽: 성별 · 연령별 인기'}</span>
-                  <span className="fpager__dots" aria-hidden="true">
-                    <i className={page === 0 ? 'is-on' : ''} />
-                    <i className={page === 1 ? 'is-on' : ''} />
-                  </span>
-                  <button className="fpager__btn" onClick={() => setChartPage(0)} disabled={page === 0} aria-label="이전: 성별 · 연령별 인기">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-                  </button>
-                  <button className="fpager__btn" onClick={() => setChartPage(1)} disabled={page === 1} aria-label="다음: 순위 흐름 · 월별 대출">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-                  </button>
-                </div>
-                {page === 0 ? (
-                  <div className="fpager__page" key="who">
-                    <WhoBorrowed bare groups={usage?.loan_grps} cat={(book.classNameFull || '').split('>')[0].trim()} child={isChildBook(book)} />
-                  </div>
-                ) : (
-                  <div className="fpager__page" key="pair">{pair}</div>
-                )}
-              </div>
-            )
-          })()}
-          {!hasData && !loading && <p className="pd__fine">정보나루에 이 책의 월별 대출·이용자 기록이 아직 없어요.</p>}
-
-          <RegionRank isbn={book.isbn13} libs={libs} />
-
-          <NextReads isbn={book.isbn13} co={co} recs={recs} words={keywords.map((k) => k.word)} coverOf={(c) => c.cover_url || coCovers[c.isbn13] || index.get(c.isbn13)?.cover_url} />
-
-          <section className="pd__lib" id="lib" ref={libRef}>
-            <div className="pd__libhead">
-              <p className="pd__kind">도서관</p>
-              <h2 className="pd__h">내 도서관에 있을까요?</h2>
-              <p className="pd__note">자주 가는 도서관을 정하면 소장 여부와 어제 기준 대출 가능 여부를 보여 드려요.</p>
-            </div>
-            <div className="pd__libbody">
-              <LibraryStatusSheet key={book.isbn13} inline book={book} libs={libs} setLibs={setLibs} onClose={() => {}} onPick={onPickLibrary} />
-            </div>
-          </section>
-          {!wide && BuyList}
-          <p className="pd__source">자료: 도서관 정보나루{st?.snapshot_date ? ` · ${fmtDate(st.snapshot_date)} 수집` : ''}</p>
-        </div>
+  const Head = (
+    <div className="bd__head">
+      <div className="bd__titles">
+        <h1>{shortTitle(book.title)}</h1>
+        {subtitle && <p className="bd__sub">{subtitle}</p>}
+        <p className="bd__by">
+          <b>{cleanAuthor(book.author)}</b> {[pub, year].filter(Boolean).join(' ')}
+        </p>
       </div>
+      <BookLead cat={cat} rankNow={rankNow} deepRank={deepRank} journey={rankJourney(rankHist)} topGrp={topGrp} />
+      <div className="bd__save">
+        <button type="button" className={`savebtn${saved ? ' is-on' : ''}`} onClick={onHeart} aria-pressed={saved}>
+          {Icon.ginkgo(saved, 20)}
+          {saved ? '콕 했어요' : '콕 해 두기'}
+        </button>
+        {wide && ShareBtn}
+      </div>
+    </div>
+  )
 
+  // 두 칸 다 그려 두고 하나만 보인다 (탭을 바꿀 때마다 소장 확인을 다시 부르지 않게)
+  const Way = (
+    <section className={`way way--${way}`} ref={wayRef} aria-label="빌리기와 사기">
+      <div className="way__tabs" role="group" aria-label="어떻게 읽을까요">
+        <button type="button" className="way__tab way__tab--lib" aria-pressed={way === 'lib'} onClick={() => setWay('lib')}>
+          도서관에서 빌리기
+        </button>
+        <button type="button" className="way__tab way__tab--buy" aria-pressed={way === 'buy'} onClick={() => setWay('buy')}>
+          서점에서 사기
+        </button>
+      </div>
+      <div className="way__body pd__libbody" hidden={way !== 'lib'}>
+        <LibraryStatusSheet key={book.isbn13} inline book={book} libs={libs} setLibs={setLibs} onClose={() => {}} onPick={onPickLibrary} />
+      </div>
+      <div className="way__body" hidden={way !== 'buy'}>
+        <div className="way__shops">
+          {shopLinks(book.isbn13).map((sh) => (
+            <a key={sh.id} href={sh.url} target="_blank" rel="noopener noreferrer sponsored">
+              <span>{sh.name}</span>
+              {Icon.chev()}
+            </a>
+          ))}
+        </div>
+        <p className="bd__fine">도서정가제라 책값은 어디나 비슷해요. 배송과 적립을 비교해 보세요.</p>
+        <p className="pd__isbn">
+          ISBN {firstIsbn(book.isbn13)} <CopyIsbn isbn={firstIsbn(book.isbn13)} />
+        </p>
+        {COUPANG_BANNER && (
+          <a className="adbanner" href={COUPANG_BANNER.href} target="_blank" rel="noopener sponsored" referrerPolicy="unsafe-url">
+            <img src={COUPANG_BANNER.img} alt={COUPANG_BANNER.alt} width={COUPANG_BANNER.w} height={COUPANG_BANNER.h} loading="lazy" />
+          </a>
+        )}
+        {COUPANG_AFFILIATE && <p className="bd__fine">{AFFILIATE_NOTICE}</p>}
+      </div>
+    </section>
+  )
+
+  const Story = (
+    <section className="bd__sec">
+      <h2>어떤 이야기인가</h2>
+      {book.description ? (
+        <BookIntro text={book.description} label={false} key={'d' + isbn} />
+      ) : (
+        <p className="bd__fine">{loading ? '책 소개를 불러오고 있어요…' : '아직 책 소개가 없어요.'}</p>
+      )}
+      {keywords.length > 0 && (
+        <p className="bd__words">
+          {keywords.slice(0, 5).map((k) => (
+            <a key={k.word} href={keywordHref(k.word)}>
+              {k.word}
+            </a>
+          ))}
+        </p>
+      )}
+      {book.external && <p className="bd__fine">아직 책콕 순위 기록이 없는 책이에요. 기본 정보와 표지는 도서관 정보나루 도서 정보예요.</p>}
+      {videos.length > 0 && <BookVideo key={isbn} videos={videos} playing={vidPlaying} setPlaying={setVidPlaying} />}
+    </section>
+  )
+
+  const tabs = [
+    (ranked.length > 1 || st?.stage || st?.forecast != null) && ['rank', '순위'],
+    topGrp && ['who', '빌린 사람'],
+    hist.length > 1 && ['month', '달마다'],
+    rankNow != null && ['area', '지역'],
+  ].filter(Boolean)
+  const cur = tabs.find(([id]) => id === tab)?.[0] || tabs[0]?.[0]
+  const Numbers = tabs.length > 0 && (
+    <section className="bd__sec bd__nums">
+      <h2>얼마나 읽히고 있나</h2>
+      <div className="utabs" role="group" aria-label="보고 싶은 기록">
+        {tabs.map(([id, label]) => (
+          <button key={id} type="button" className={cur === id ? 'is-on' : ''} aria-pressed={cur === id} onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="bd__pane" key={cur}>
+        {cur === 'rank' && (
+          <>
+            <RankChart embedded isbn={book.isbn13} firstSpotted={st?.first_spotted} hit={hits?.get(book.isbn13)} />
+            {st?.stage && <StageLine stage={st.stage} />}
+            <Forecast st={st} compact />
+            {st?.stage && st.stage !== '스테디' && <WhyRising isbn={book.isbn13} />}
+            {st?.first_spotted && <p className="bd__fine">책콕은 {fmtDate(st.first_spotted)}에 이 책을 처음 알아봤어요.</p>}
+          </>
+        )}
+        {cur === 'who' && <WhoBorrowed bare groups={usage?.loan_grps} cat={(book.classNameFull || '').split('>')[0].trim()} child={isChildBook(book)} />}
+        {cur === 'month' && <LoanChart bare history={usage?.loan_history} motionKey={isbn + (usage ? 'u' : '')} />}
+        {cur === 'area' && <RegionRank isbn={book.isbn13} libs={libs} />}
+      </div>
+    </section>
+  )
+
+  return (
+    <div className="detail pd bd">
+      <header className="bd__bar">
+        <button className="iconbtn" onClick={back} aria-label="뒤로">{Icon.back()}</button>
+        {ShareBtn}
+      </header>
+      {wide ? (
+        <div className="bd__grid">
+          <div className="bd__side">
+            {Stage}
+            {Way}
+          </div>
+          <div className="bd__main">
+            {Head}
+            {Story}
+            {Numbers}
+          </div>
+        </div>
+      ) : (
+        <>
+          {Stage}
+          <div className="bd__main">
+            {Head}
+            {Way}
+            {Story}
+            {Numbers}
+          </div>
+        </>
+      )}
+      <div className="bd__next">
+        <NextReads isbn={book.isbn13} co={co} recs={recs} words={keywords.map((k) => k.word)} coverOf={(c) => c.cover_url || coCovers[c.isbn13] || index.get(c.isbn13)?.cover_url} />
+        <p className="bd__fine">자료: 도서관 정보나루{st?.snapshot_date ? `, ${fmtDate(st.snapshot_date)} 수집` : ''}</p>
+      </div>
       {!wide && (
         <div className={`actionbar pd__bar2${barOn ? ' is-on' : ''}`} aria-hidden={!barOn}>
-          <button className="pbtn pbtn--lib" onClick={() => scrollTo(libRef)} tabIndex={barOn ? 0 : -1}>
+          <button className="pbtn pbtn--lib" onClick={() => goWay('lib')} tabIndex={barOn ? 0 : -1}>
             도서관에서 빌리기
           </button>
-          <button className="pbtn pbtn--shop" onClick={() => scrollTo(buyRef)} tabIndex={barOn ? 0 : -1}>
+          <button className="pbtn pbtn--shop" onClick={() => goWay('buy')} tabIndex={barOn ? 0 : -1}>
             서점에서 사기
           </button>
         </div>
-      )}
-      {libOpen && (
-        <LibraryStatusSheet
-          key={book.isbn13}
-          book={book}
-          libs={libs}
-          setLibs={setLibs}
-          onClose={() => setLibOpen(false)}
-          onPick={() => {
-            setLibOpen(false)
-            onPickLibrary()
-          }}
-        />
       )}
     </div>
   )
@@ -4013,25 +3755,23 @@ function TasteTop() {
   useEffect(() => {
     supabase.rpc('taste_top', { p_days: 30, p_limit: 10 }).then(({ data }) => setRows(data || []))
   }, [])
-  const list = (rows || []).filter((r, i, a) => a.findIndex((x) => shortTitle(x.title) === shortTitle(r.title)) === i).slice(0, 6)
+  const list = (rows || []).filter((r, i, a) => a.findIndex((x) => shortTitle(x.title) === shortTitle(r.title)) === i).slice(0, 5)
+  if (rows && !list.length) return null
   return (
-    <PSec title="모두가 콕한 책" more={{ href: '/taste', label: '나도 고르기 →' }} className="tastetop">
-      {rows === null && <Loading />}
-      {rows && list.length === 0 && <p className="psec__empty">아직 모으는 중이에요. 취향 찾기에서 첫 좋아요를 남겨 주세요.</p>}
-      {list.length > 0 && (
-        <div className="shelfgrid shelfgrid--6">
+    <HSec title="요즘 콕 많이 받은 책">
+      {rows === null ? (
+        <p className="hsec__state">불러오는 중이에요…</p>
+      ) : (
+        <ul className="loved">
           {list.map((r) => (
-            <a key={r.isbn13} className="shelfi" href={`/book/${encodeURIComponent(r.isbn13)}`}>
-              <Cover src={r.cover_url} alt="" className="shelfi__cover" title={r.title} />
-              <b className="shelfi__title">{shortTitle(r.title)}</b>
-              <span className="shelfi__by">
-                <span className="shelfi__like">♥ {r.likes}</span> · {cleanAuthor(r.author)}
-              </span>
-            </a>
+            <li key={r.isbn13}>
+              <a href={`/book/${encodeURIComponent(r.isbn13)}`}>{shortTitle(r.title)}</a>
+              <span aria-label={`콕 ${r.likes}번`}>{r.likes}</span>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </PSec>
+    </HSec>
   )
 }
 
@@ -6393,7 +6133,7 @@ function useBookStates(enabled = true) {
       for (let from = 0; !snap && from < 5000; from += 1000) {
         const { data, error } = await supabase
           .from('v_book_state_latest')
-          .select('isbn13,snapshot_date,stage,reason,confidence,momentum,first_spotted,rank_now,cat,forecast')
+          .select('isbn13,snapshot_date,stage,reason,confidence,momentum,first_spotted,rank_now,rank_prev,cat,forecast')
           .order('isbn13')
           .range(from, from + 999)
         if (error || !data) break
@@ -6553,7 +6293,7 @@ export default function App() {
       <SideNav current={navTab} unread={alertState.unread} mini={navMini} onToggle={() => setNavMini(!navMini)} />
       <main className={`page page--${route.name}`}>
         {route.name === 'home' && (
-          <Home feed={feed} keywords={keywords} loading={loading} error={error} stale={stale} upcoming={home.upcoming} hitStats={home.hitStats} unread={alertState.unread} libs={libs} />
+          <Home feed={feed} keywords={keywords} loading={loading} error={error} stale={stale} hitStats={home.hitStats} unread={alertState.unread} libs={libs} />
         )}
         {route.name === 'hits' && <Hits stats={home.hitStats} index={index} />}
         {route.name === 'taste' && <TastePage feed={feed} loading={loading} />}
