@@ -6112,6 +6112,8 @@ a.lib__info {
 .taste__btn--no { color: var(--ink-soft); }
 .taste__btn--skip { color: var(--ink-soft); font-weight: 500; }
 .taste__keys { margin: 0; }
+/* 키보드 안내는 키보드가 있는 화면에서만 */
+@media (hover: none), (max-width: 767px) { .taste__keys { display: none; } }
 .taste__acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .taste__acts .btn[disabled] { opacity: 0.55; cursor: default; }
 .taste__result { display: flex; flex-direction: column; gap: 10px; }

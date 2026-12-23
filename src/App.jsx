@@ -1010,7 +1010,7 @@ function RiseList({ books }) {
               <small>{cleanAuthor(b.author)}</small>
             </span>
             <span className="rlist__n">
-              {b.rank_diff > 0 && <b>▲ {b.rank_diff}</b>}
+              {b.rank_diff > 0 && <b>▲ {b.rank_diff}계단</b>}
               {st?.rank_now != null && <small>{st.cat} {st.rank_now}위</small>}
             </span>
           </a>
@@ -1135,7 +1135,7 @@ function RegionRise({ region, name }) {
                   <small>{cleanAuthor(b.author)}</small>
                 </span>
                 <span className="rlist__n">
-                  <b>{b.new_entry ? '새로 들어옴' : `▲ ${b.rank_diff}`}</b>
+                  <b>{b.new_entry ? '새로 들어옴' : `▲ ${b.rank_diff}계단`}</b>
                   <small>
                     {name} {b.rank}위
                   </small>
@@ -1432,7 +1432,7 @@ function LocalRising({ libs }) {
                   </span>
                 )}
               </span>
-              {b.new_entry ? <span className="row__value num row__value--accent">NEW</span> : <Delta value={String(b.rank_diff)} />}
+              {b.new_entry ? <span className="row__value num row__value--accent">NEW</span> : <Delta value={`${b.rank_diff}계단`} />}
             </a>
           ))}
           {RANK_REGIONS.some((r) => r.code === region) && (
@@ -1890,7 +1890,7 @@ function GalleryItem({ book, rank, value }) {
       <span className={`gitem__rank${rank <= 3 ? ' is-top' : ''}`}>
         <b className="num">{rank}</b>
         <i aria-hidden="true" />
-        {up > 0 && <span className="num">▲{up}</span>}
+        {up > 0 && <span className="num">▲{up}계단</span>}
       </span>
       <span className="gitem__body">
         <Cover src={book.cover_url} alt="" className="gitem__cover" title={book.title} />
@@ -1936,7 +1936,7 @@ function Trend({ tab, feed, loading, error, stale, prefs, interests, setInterest
 
   const value = (b) => {
     if (tab === 'composite') return [`${b.score ?? 0}점`]
-    if (tab === 'rising') return [`▲${b.rank_diff ?? 0}`, 'up']
+    if (tab === 'rising') return [`▲${b.rank_diff ?? 0}계단`, 'up']
     if (tab === 'popular') return [`${(b.loan_count ?? 0).toLocaleString()}회`]
     if (tab === 'comeback') return [b.pubYear ? `${b.pubYear}년 출간` : '다시 오르는 중']
     return [b.snapshotDate ? `${Number(b.snapshotDate.slice(5, 7))}월 추천` : '사서 추천', 'accent']
@@ -2962,7 +2962,7 @@ function evidenceOf(e) {
   if (rcr >= 0.2 && e.rank_prev && e.rank_now)
     out.push({ title: `순위 ${Math.round(rcr * 100)}% 상승`, desc: `${cat} ${e.rank_prev}위 → ${e.rank_now}위, 일주일 동안` })
   if (e.new_entry) out.push({ title: '새로 진입', desc: `지난주엔 ${cat} 인기대출 목록에 없다가 ${e.rank_now}위로 들어왔어요` })
-  if (e.hot_diff > 0) out.push({ title: '전국 대출 급상승', desc: `전국 공공도서관 대출 급상승 목록 ▲${e.hot_diff}` })
+  if (e.hot_diff > 0) out.push({ title: '전국 대출 급상승', desc: `전국 공공도서관 대출 급상승 목록에서 ${e.hot_diff}계단 상승` })
   if (e.regions >= 3 || e.demo_groups >= 3) {
     const parts = [e.regions >= 3 && `${e.regions}개 지역`, e.demo_groups >= 3 && `${e.demo_groups}개 연령·성별 목록`].filter(Boolean)
     out.push({ title: '여러 곳에서 인기', desc: `${parts.join(' · ')}에서 인기대출 순위에 올랐어요` })
@@ -3840,7 +3840,7 @@ function TastePage({ feed, loading }) {
       <section className="card taste__deck" ref={deckRef}>
         <div className="taste__progress">
           <span>
-            분류 <b className="num">{Math.min(sorted, TASTE_NEED)}</b> / {TASTE_NEED}
+            고른 책 <b className="num">{Math.min(sorted, TASTE_NEED)}</b> / {TASTE_NEED}
           </span>
           <span className="taste__bar">
             <i style={{ width: `${Math.min(100, (sorted / TASTE_NEED) * 100)}%` }} />
@@ -4938,7 +4938,7 @@ function RankPage({ slug }) {
               ...x,
               rank,
               categoryLabel: categoryLabel(x.class_name),
-              value: prev && p == null ? 'NEW' : diff > 0 ? `▲${diff}` : '',
+              value: prev && p == null ? 'NEW' : diff > 0 ? `▲${diff}계단` : '',
               tone: prev && p == null ? 'accent' : diff > 0 ? 'up' : null,
             }
           })
@@ -4983,7 +4983,7 @@ function RankPage({ slug }) {
         const list = (data || []).map((r) => ({
           ...r,
           categoryLabel: categoryLabel(r.class_name),
-          value: r.new_entry ? 'NEW' : r.rank_diff > 0 ? `▲${r.rank_diff}` : '',
+          value: r.new_entry ? 'NEW' : r.rank_diff > 0 ? `▲${r.rank_diff}계단` : '',
           tone: r.new_entry ? 'accent' : r.rank_diff > 0 ? 'up' : null,
         }))
         setRes({ loading: false, list, date: data?.[0]?.snapshot_date || null, error: null })
@@ -5885,9 +5885,9 @@ function Wish({ wish, index, toggleWish, hits, alertState, push, base }) {
                         적중 · 콕하고 {w.hit.leadDays}일 뒤 TOP10
                       </span>
                     ) : w.hit?.rose ? (
-                      <b className="up">콕한 뒤 순위 ▲{w.hit.rose}</b>
+                      <b className="up">콕한 뒤 순위 ▲{w.hit.rose}계단</b>
                     ) : w.live?.rank_diff ? (
-                      <b className="up">대출순위 ▲{w.live.rank_diff}</b>
+                      <b className="up">대출순위 ▲{w.live.rank_diff}계단</b>
                     ) : w.live?.score != null ? (
                       <b>종합 {w.live.score}점</b>
                     ) : (
