@@ -42,7 +42,8 @@ alter table public.book_usage set (toast_tuple_target = 512);
 create or replace function public.book_recs(p_isbn text) returns jsonb
 language sql stable security definer set search_path = public as $$
 with u as (select * from book_usage where isbn13 = p_isbn),
-total as (select greatest(count(*), 1)::numeric as t from book_usage),
+-- 전체 권수는 어림값(통계)으로. 매번 세면 2~3초 걸려 시간 초과가 났다 (2026-12-23)
+total as (select greatest(reltuples, 1)::numeric as t from pg_catalog.pg_class where oid = 'public.book_usage'::regclass),
 lists as (
   select 'co' as kind, e.x, e.ord from u, jsonb_array_elements(coalesce(u.co_loan, '[]')) with ordinality as e(x, ord)
   union all

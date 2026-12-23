@@ -20,7 +20,7 @@ language sql security definer set search_path = public as $$
   refresh materialized view concurrently public.mv_neighbor_freq;
 $$;
 
--- 책 한 권의 함께 빌린 · 마니아 · 다독자 목록 (흔한 책 보정 순)
+-- 책 한 권의 함께 빌린 · 마니아 · 다독자 목록 (흔한 책 보정 순) — 최신 정의는 slim_usage.sql
 create or replace function public.book_recs(p_isbn text) returns jsonb
 language sql stable security definer set search_path = public as $$
 with u as (select * from book_usage where isbn13 = p_isbn),
