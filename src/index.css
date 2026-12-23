@@ -3295,6 +3295,21 @@ a.lib__info {
   white-space: pre-wrap;
   word-break: keep-all;
 }
+.draft__note {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.6;
+  resize: vertical;
+}
 .draft__tags {
   margin: 0 0 8px;
   font-size: 14px;

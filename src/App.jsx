@@ -2673,7 +2673,28 @@ function CopyBtn({ text, label }) {
   )
 }
 
+// '내 생각'을 그 책 문단 끝에 끼운다. 비워 두면 본문은 그대로 (2026-12-23 애드포스트 준비)
+function withNotes(body, notes) {
+  return (body || '')
+    .split('\n\n\n')
+    .map((part) => {
+      const n = part.match(/^(\d)\. 『/)?.[1]
+      const note = n && (notes[n - 1] || '').trim()
+      return note ? `${part}\n\n${note}` : part
+    })
+    .join('\n\n\n')
+}
+const NOTES_KEY = 'chaekkok.draft.notes'
+function readNotes() {
+  try {
+    return JSON.parse(localStorage.getItem(NOTES_KEY)) || {}
+  } catch (_e) {
+    return {}
+  }
+}
+
 function Drafts() {
+  const [notes, setNotes] = useState(readNotes)
   const [list, setList] = useState(null)
   const [i, setI] = useState(0)
   useEffect(() => {
@@ -2691,6 +2712,21 @@ function Drafts() {
     return () => m.remove()
   }, [])
   const d = list?.[i]
+  const mine = (d && notes[d.day]) || []
+  const body = d ? withNotes(d.body, mine) : ''
+  const written = mine.filter((t) => (t || '').trim()).length
+  const setNote = (n, text) => {
+    const row = [...mine]
+    row[n] = text
+    const days = Object.entries({ ...notes, [d.day]: row }).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 14)
+    const next = Object.fromEntries(days)
+    setNotes(next)
+    try {
+      localStorage.setItem(NOTES_KEY, JSON.stringify(next))
+    } catch (_e) {
+      // 저장이 막힌 브라우저: 화면에만 남는다
+    }
+  }
   return (
     <>
       <header className="pagehead">
@@ -2715,6 +2751,12 @@ function Drafts() {
             <CopyBtn text={d.title} label="제목 복사" />
             {d.book_titles?.length > 0 && (
               <>
+                <p className="sub small">책 이름이 앞에 오는 제목 (선택): {d.book_titles[0]} 책 추천 도서관 대출 늘어난 책 {d.book_titles.length}권</p>
+                <CopyBtn text={`${d.book_titles[0]} 책 추천 도서관 대출 늘어난 책 ${d.book_titles.length}권`} label="이 제목 복사" />
+              </>
+            )}
+            {d.book_titles?.length > 0 && (
+              <>
                 <p className="label">책 첨부할 때 검색어 (선택 · 글감 → 책)</p>
                 <div className="draft__books">
                   {d.book_titles.map((t) => (
@@ -2724,9 +2766,29 @@ function Drafts() {
                 <p className="sub small">본문은 붙여 넣기만 해도 완성이에요. 책을 첨부하고 싶으면 각 책 번호 줄(1. 『…』) 아래에 넣어 주세요(선택).</p>
               </>
             )}
+            {d.book_titles?.length > 0 && (
+              <>
+                <p className="label">내 생각 ({written}/{d.book_titles.length}권 적음)</p>
+                <p className="sub small">
+                  한 권이라도 두세 문장 직접 써 주세요. 왜 눈에 들어왔는지, 누구에게 권하고 싶은지면 충분해요. 읽지 않은 책은 읽은 것처럼 쓰지 마세요.
+                  적은 글은 아래 본문의 그 책 끝에 바로 들어가고, 이 기기에만 저장돼요.
+                </p>
+                {d.book_titles.map((t, n) => (
+                  <textarea
+                    key={`${d.day}-${n}`}
+                    className="draft__note"
+                    rows={3}
+                    aria-label={`『${t}』 내 생각`}
+                    placeholder={`『${t}』에 대한 내 생각`}
+                    value={mine[n] || ''}
+                    onChange={(e) => setNote(n, e.target.value)}
+                  />
+                ))}
+              </>
+            )}
             <p className="label">2. 본문</p>
-            <pre className="draft__body">{d.body}</pre>
-            <CopyBtn text={d.body} label="본문 복사" />
+            <pre className="draft__body">{body}</pre>
+            <CopyBtn text={body} label="본문 복사" />
             <p className="label">3. 태그</p>
             <p className="draft__tags">{d.tags}</p>
             <CopyBtn text={d.tags} label="태그 복사" />

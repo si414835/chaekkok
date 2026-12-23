@@ -9,7 +9,9 @@
   본문  이모티콘 없는 줄글 완성본(붙여 넣기만 하면 됨). 사람이 쓴 블로그처럼 읽히게 —
         같은 뜻의 문장을 여러 개 두고 날짜·순서로 돌려 쓰고, 숫자는 '네 배 가까이'처럼 말로, 같은 설명(예보 계산법·
         책 소개 출처)은 글 전체에서 한 번만, 신뢰도 같은 내부 용어는 뺀다.
-        인사 → 책마다 문단 3~4개(어떤 책 · 왜 뜨는지 · 누가 무엇과 함께 읽는지 · 예보) → 책콕 소개 → 마무리 → 링크 → 출처
+        오늘 가장 눈에 띄는 책 이야기 → 책마다 문단 3개(어떤 책 · 왜 뜨는지 · 누가 무엇과 함께 읽는지) → 책콕 소개 한두 줄 → 링크 → 출처
+        (2026-12-23 애드포스트 준비: 최근 30일 글자의 67%가 5일 이상 되풀이된 문장이라 매일 같은 소개·예보·단계 설명을 줄였다.
+        직접 쓴 감상은 /draft 화면의 '내 생각' 칸에 적으면 본문에 끼워진다)
         (네이버가 밝힌 작성 원칙: 일관된 주제 · 읽기 쉬운 구조 · 최신성 · 과도한 홍보 피하기)
   태그  고정 태그 + 분야 + 책 제목
 
@@ -47,11 +49,13 @@ NUM = ["1", "2", "3"]
 
 # 같은 글이 매일 똑같아 보이지 않게 인사말만 날짜에 따라 돌려 쓴다 (양식은 그대로)
 INTROS = [
-    "서점 베스트셀러가 아니라, 사람들이 실제로 빌려 읽는 책 기준이라 조금 다른 책을 만날 수 있어요.",
-    "아직 베스트셀러 목록엔 잘 안 보이지만, 도서관에서는 조용히 대출이 늘고 있는 책들이에요.",
-    "일주일 사이 도서관 대출 순위가 눈에 띄게 오른 책들이니, 하나쯤은 마음에 드실 거예요.",
-    "주말에 읽을 책, 출퇴근길에 읽을 책을 찾고 계셨다면 한번 살펴보세요.",
-    "남들보다 한발 먼저, 요즘 뜨기 시작한 책을 만나 보세요.",
+    "서점 판매량이 아니라 도서관에서 실제로 빌려 간 기록으로 골랐어요.",
+    "오늘은 분야가 조금씩 다른 책으로 모아 봤어요.",
+    "어떤 책인지, 누가 많이 빌렸는지 차례로 적어 볼게요.",
+    "순위가 왜 움직였는지 대출 기록을 같이 들여다봤어요.",
+    "다음에 읽을 책을 고르는 데 도움이 되면 좋겠어요.",
+    "도서관에 갈 일이 있다면 제목만이라도 적어 두세요.",
+    "책마다 함께 빌려 간 책도 적어 두었어요.",
 ]
 
 
@@ -112,6 +116,8 @@ def top_reader(grps):
 
 
 # 어느 책에나 나오는 너무 흔한 말은 키워드에서 뺀다 (DB의 keyword_stopwords와 함께 씀)
+# 정보나루 키워드에 섞여 오는 HTML 기호 조각 ("&apos;" → "apos", 2026-12-23)
+HTML_BITS = {"apos", "quot", "amp", "lt", "gt", "nbsp", "middot", "lsquo", "rsquo", "ldquo", "rdquo", "hellip"}
 GENERIC = {"세계", "문제", "최초", "인간", "사람", "독자", "이야기", "작가", "소설", "한국", "시간", "생각", "삶",
            "책", "출간", "작품", "저자", "세상", "우리", "자신", "마음", "순간", "장편소설", "에세이", "산문", "부록"}
 
@@ -133,8 +139,8 @@ def keywords(kw, title, author):
     skip = set((title or "").replace(":", " ").split()) | set((author or "").split())
     out = []
     for k in kw or []:
-        w = (k.get("word") or "").strip()
-        if not w or w in skip or w in STOP or w.lower() in STOP or any(w in t for t in (title or "", author or "")) or len(w) < 2:
+        w = html.unescape(k.get("word") or "").strip()
+        if not w or w.lower() in HTML_BITS or w in skip or w in STOP or w.lower() in STOP or any(w in t for t in (title or "", author or "")) or len(w) < 2:
             continue
         out.append("#" + w.replace(" ", ""))
         if len(out) == 3:
@@ -336,12 +342,21 @@ def why_sentences(s, cat, seed):
             f"일주일 전엔 순위 밖이었는데, 이번 주 {cat} 인기대출 {now}위에 들어왔어요.",
         ], seed))
     if (s.get("hot_diff") or 0) > 0:
-        out.append(f"전국 도서관 대출 급상승 목록에서도 {s['hot_diff']}계단 올랐고요.")
+        out.append(pick([
+            f"전국 도서관 대출 급상승 목록에서도 {s['hot_diff']}계단 올랐고요.",
+            f"분야를 가리지 않는 전국 급상승 목록에서도 {s['hot_diff']}계단 뛰었어요.",
+            f"전국 급상승 순위로 봐도 {s['hot_diff']}계단 오른 책이에요.",
+        ], seed))
     if s.get("rise_steady") and s.get("rank_mid") and prev and now:
         if s["rank_mid"] == now:
             out.append(f"중간에 {s['rank_mid']}위까지 오른 뒤로는 그 자리를 지키고 있어요.")
         else:
-            out.append(f"{prev}위, {s['rank_mid']}위, {now}위로 한 주 내내 쉬지 않고 올랐어요.")
+            out.append(pick([
+                f"주중에는 {s['rank_mid']}위였으니 한 주 내내 오른 셈이에요.",
+                f"중간 순위는 {s['rank_mid']}위였어요. 하루 반짝 오른 건 아니에요.",
+                f"{prev}위, {s['rank_mid']}위, {now}위 순서로 차근차근 올라왔어요.",
+                f"며칠 전 {s['rank_mid']}위를 지나 지금 자리까지 왔어요.",
+            ], seed))
     if float(s.get("loan_growth") or 0) >= 0.2:
         out.append(pick([
             f"지난달엔 그 전 석 달 평균보다 {times_text(1 + float(s['loan_growth']))} 많이 빌려 갔어요.",
@@ -391,6 +406,33 @@ def build_poll(day, items):
     return {"text": text, "options": options, "baseline": baseline, "answer_on": answer_on}
 
 
+def lead_sentence(items, seed):
+    """첫 문장: 오늘 순위가 가장 크게 움직인 책의 실제 숫자로 시작한다 (매일 달라짐, 2026-12-23)"""
+    def jump(it):
+        prev, now = it["s"].get("rank_prev"), it["s"].get("rank_now")
+        return prev - now if prev and now else 0
+    top = max(items, key=jump)
+    s, q = top["s"], f"『{top['name']}』"
+    if jump(top) > 0:
+        return pick([
+            f"{josa(q, '이', '가')} 일주일 만에 도서관 {top['cat']} 순위를 {jump(top)}계단 올라왔어요.",
+            f"이번 주 도서관 {top['cat']} 순위에서 {josa(q, '이', '가')} {jump(top)}계단이나 올랐어요.",
+            f"요즘 도서관에서 {josa(q, '을', '를')} 찾는 분이 부쩍 늘었어요. 일주일 사이 {top['cat']} 순위가 {jump(top)}계단 올랐거든요.",
+        ], seed)
+    if s.get("new_entry") and s.get("rank_now"):
+        return pick([
+            f"지난주까지 순위에 없던 {josa(q, '이', '가')} 이번 주 도서관 {top['cat']} {s['rank_now']}위에 올랐어요.",
+            f"이번 주 도서관 {top['cat']} 순위에 {josa(q, '이', '가')} 새로 들어왔어요. {s['rank_now']}위예요.",
+        ], seed)
+    return f"요즘 도서관에서 {josa(q, '을', '를')} 빌려 가는 분이 늘고 있어요."
+
+
+def always_up(flow):
+    """'10월 91건, 11월 264건'처럼 달마다 늘었을 때만 True"""
+    n = [int(x.replace(",", "")) for x in re.findall(r"월 ([\d,]+)건", flow)]
+    return len(n) >= 2 and all(a < b for a, b in zip(n, n[1:]))
+
+
 def build(day):
     d, picked = pick_books(day)
     if not picked:
@@ -425,16 +467,16 @@ def build(day):
             break
         title = f"{md} 오늘의 책 추천 " + " ".join(tnames[:k]) + f" 외 {len(names) - k}권"
 
-    opening = pick([
-        f"오늘도 도서관에서 요즘 부쩍 많이 빌려 가는 책 {len(items)}권을 골라 왔어요.",
-        f"요즘 도서관에서 대출이 눈에 띄게 늘고 있는 책 {len(items)}권을 모아 봤어요.",
-        f"이번에도 도서관 대출 순위가 쑥 오른 책 {len(items)}권을 가져왔어요.",
+    opening = lead_sentence(items, seed0) + " " + pick([
+        f"이 책까지 요즘 대출이 늘고 있는 책 {len(items)}권을 소개할게요.",
+        f"오늘은 이렇게 대출이 늘어난 책 {len(items)}권을 골랐어요.",
+        f"같이 눈에 띈 책까지 모두 {len(items)}권을 모았어요.",
+        f"오늘 이야기할 책은 모두 {len(items)}권이에요.",
     ], seed0)
     paras = [
         "안녕하세요. " + opening + " " + INTROS[seed0 % len(INTROS)],
     ]
 
-    forecast_explained = False
     tag_titles, tag_cats, tag_kws = [], [], []
     for n, it in enumerate(items):
         s, seed = it["s"], seed0 + n
@@ -453,7 +495,10 @@ def build(day):
             first = f"요즘 {it['cat']} 분야에서 눈에 띄는 책이에요."
         p1 = first
         if it["intro"]:
-            p1 += " " + pick(["책 소개를 보면 이런 내용이에요.", "어떤 책인지는 소개 글이 잘 말해 줘요.", "출판사 소개는 이렇게 시작해요."], seed) + "\n" + it["intro"]
+            p1 += " " + pick([
+                "책 소개를 보면 이런 내용이에요.", "출판사는 이 책을 이렇게 소개해요.", "소개 글 앞부분만 옮겨 볼게요.",
+                "어떤 책인지 소개 글부터 볼게요.", "소개 글에는 이렇게 적혀 있어요.",
+            ], seed) + "\n“" + it["intro"].strip("“”\"") + "”"
         block.append(p1)
 
         # 왜 요즘 뜨는지
@@ -463,10 +508,13 @@ def build(day):
             if "줄었지만" in it["flow"]:
                 p2.append(f"월별 대출은 {flow}으로 오히려 줄었는데, 순위는 오르고 있다는 게 재밌어요.")
             else:
-                p2.append(pick([f"월별로 보면 {flow}이에요.", f"월별 대출도 {flow}으로 계속 늘고 있어요."], seed))
-        stage_line = pick(STAGE_SAY.get(s["stage"], [""]), seed)
-        if stage_line:
-            p2.append(f"책콕 단계로는 '{s['stage']}'. {stage_line}")
+                p2.append(pick([
+                    f"월별 대출도 {flow}으로 계속 늘고 있어요.", f"달마다 빌려 간 횟수도 {flow}으로 늘었어요.", f"대출 건수는 {flow}, 달마다 많아졌어요.",
+                ] if always_up(flow) else [f"월별로 보면 {flow}이에요.", f"달마다 빌려 간 횟수는 {flow}이에요.", f"월별 대출은 {flow}이었어요."], seed))
+        if len(p2) < 2:  # 근거가 적은 책만 단계 설명을 보탠다
+            stage_line = pick(STAGE_SAY.get(s["stage"], [""]), seed)
+            if stage_line:
+                p2.append(stage_line)
         block.append(" ".join(p2))
 
         # 누가 무엇과 함께 읽는지
@@ -482,8 +530,10 @@ def build(day):
         if it["co"]:
             co = f"{josa(it['co'][0], '과', '와')} {it['co'][1]}" if len(it["co"]) > 1 else it["co"][0]
             p3.append(pick([
-                f"이 책을 빌린 분들은 {co}도 같이 빌려 갔어요. 그런 책을 좋아하셨다면 한번 펼쳐 볼 만해요.",
-                f"같이 빌려 간 책으로는 {josa(co, '이', '가')} 많았어요. 결이 비슷한 책을 찾으신다면 참고하세요.",
+                f"이 책을 빌린 분들은 {co}도 같이 빌려 갔어요.",
+                f"같이 빌려 간 책으로는 {josa(co, '이', '가')} 많았어요.",
+                f"{josa(co, '을', '를')} 재미있게 읽으셨다면 이 책도 살펴보세요. 함께 빌려 간 분이 많았어요.",
+                f"함께 빌린 책 목록에는 {josa(co, '이', '가')} 있어요.",
             ], seed))
         elif len(it["kws"]) >= 2:
             words = ", ".join(k.lstrip("#") for k in it["kws"][:2])
@@ -491,30 +541,31 @@ def build(day):
         if p3:
             block.append(" ".join(p3))
 
-        # 책콕 예보: 설명은 처음 한 번만
+        # 책콕 예보: 첫 책에만 한 문장
         fc = s.get("forecast")
-        if fc is not None and (s.get("rank_now") or 0) > 10:
-            target = int(s["rank_now"] * 0.8)
-            if not forecast_explained:
-                block.append(
-                    f"책콕은 이 책이 2주 뒤 {it['cat']} {target}위 안에 들 확률을 {round(float(fc))}%로 보고 있어요. "
-                    "예전에 비슷한 점수였던 책들이 실제로 얼마나 올랐는지를 보고 낸 숫자예요."
-                )
-                forecast_explained = True
-            else:
-                block.append(f"2주 뒤 {target}위 안에 들 확률은 {round(float(fc))}%예요.")
+        if n == 0 and fc is not None and (s.get("rank_now") or 0) > 10:
+            target, pct = int(s["rank_now"] * 0.8), round(float(fc))
+            block.append(pick([
+                f"예전에 비슷하게 움직인 책들로 계산해 보면, 2주 뒤 {it['cat']} {target}위 안에 들 확률은 {pct}%예요.",
+                f"2주 뒤에는 {it['cat']} {target}위 안에 들까요? 지난 기록으로 계산한 확률은 {pct}%예요.",
+                f"비슷한 책들의 지난 기록으로 보면 2주 뒤 {it['cat']} {target}위 안에 들 확률이 {pct}%쯤 돼요.",
+            ], seed0))
 
         paras.append("\n\n".join(block))
-        tag_titles.append("#" + it["name"].replace(" ", ""))
+        tag_titles.append("#" + re.sub(r"[^0-9A-Za-z가-힣]", "", tnames[n]))  # 태그에 못 쓰는 괄호·기호 빼기
         if it["cat"]:
             tag_cats.append(f"#{it['cat']}책")
         tag_kws += it["kws"][:1]
 
-    about = (
-        "오늘 책들은 '책콕'에서 골랐어요. 전국 공공도서관 대출 데이터로 막 뜨기 시작한 책을 먼저 찾아 주는 "
-        "무료 사이트인데, 우리 동네 도서관에 그 책이 있는지, 지금 빌릴 수 있는지도 같이 볼 수 있어요."
-    )
-    if base and base.get("spot_up20") and base.get("base_up20") and float(base["spot_up20"]) > float(base["base_up20"]):
+    about = pick([
+        "순위와 대출 기록은 제가 만든 무료 사이트 '책콕'에서 봤어요. 우리 동네 도서관에 책이 있는지도 찾아볼 수 있어요.",
+        "오늘 책은 전국 공공도서관 대출 기록을 모아 보는 '책콕'에서 골랐어요.",
+        "책콕에서는 책마다 가까운 도서관에 있는지, 빌릴 수 있는지도 볼 수 있어요.",
+        "더 많은 책의 대출 흐름은 책콕에 정리해 두었어요.",
+        "마음에 드는 책이 있다면 책콕에서 가까운 도서관부터 찾아보세요.",
+    ], seed0)
+    # 적중 기록은 일주일에 한 번(월요일)만
+    if day.weekday() == 0 and base and base.get("spot_up20") and base.get("base_up20") and float(base["spot_up20"]) > float(base["base_up20"]):
         about += (
             f" 지금까지 책콕이 미리 짚은 책은 2주 뒤 순위가 20% 넘게 오른 경우가 {round(float(base['spot_up20']))}%였어요. "
             f"아무 책이나 골랐을 때({round(float(base['base_up20']))}%)보다 두 배 넘게 잘 맞힌 셈이에요."
@@ -524,15 +575,12 @@ def build(day):
         )
     paras += [
         about,
-        pick([
-            "순위는 서점 판매량이 아니라 도서관 분야별 인기 대출 순위고, 일주일 전과 비교했어요. 마음에 드는 책이 있었다면 가까운 도서관에서 빌려 보세요.",
-            "참고로 여기 나온 순위는 서점이 아니라 도서관 대출 기준이에요. 일주일 전과 비교한 거고요. 읽고 싶은 책이 생겼다면 동네 도서관부터 찾아보세요.",
-        ], seed0),
         "책콕 바로가기\n" + BLOG_LINK,  # 따로 한 줄에 두면 네이버가 링크 카드로 바꿔 준다
-        f"데이터 출처: 도서관 정보나루(전국 공공도서관 대출 데이터), {int(d[5:7])}월 {int(d[8:10])}일 기준. 책 소개 글도 도서관 정보나루에서 옮겼어요.",
+        f"데이터 출처: 도서관 정보나루(전국 공공도서관 대출 데이터), {int(d[5:7])}월 {int(d[8:10])}일 기준 분야별 인기 대출 순위. 책 소개 출처: 도서관 정보나루",
     ]
-    tags = ["#책추천", "#오늘의책", "#요즘읽을만한책", "#도서관", "#도서관추천도서", "#책콕", "#읽을만한책"]
-    tags += list(dict.fromkeys(tag_cats)) + tag_titles + list(dict.fromkeys(tag_kws))
+    # 오늘 책 이름을 앞에, 매일 같은 태그는 뒤에
+    tags = tag_titles + list(dict.fromkeys(tag_cats)) + list(dict.fromkeys(tag_kws))
+    tags += ["#책추천", "#오늘의책", "#읽을만한책", "#도서관추천도서", "#책콕"]
     return {
         "day": day.isoformat(),
         "title": title,
