@@ -726,111 +726,30 @@ function TopGrid({ books }) {
   )
 }
 
-// 책냥이: 책콕 고양이. 삐뚤빼뚤 쌓인 책 위에 엎드려 자며 꼬리를 살랑인다.
-// svg 아래 끝 = 맨 아래 책의 바닥이라, 선 위에 bottom 0으로 놓으면 책이 선에 딱 붙는다.
-function KokCat({ className = '' }) {
+// 모든 페이지의 머리: 홈의 책장처럼 제목과 책냥이가 선반 위에서 한 줄을 나눠 갖는다 (2026-12-23)
+const goBack = () => (window.history.length > 1 ? window.history.back() : go('/'))
+function PageHead({ title, sub, back = false, right = null, className = '' }) {
   return (
-    <svg className={`kokcat ${className}`} viewBox="0 0 200 156" role="img" aria-label="책 위에서 자는 책냥이" focusable="false">
-      <rect x="6" y="139" width="188" height="17" rx="3" fill="#1c2b48" />
-      <rect x="18" y="146" width="164" height="2" fill="#fff" opacity=".3" />
-      <rect x="20" y="124" width="160" height="15" rx="3" fill="#fff" stroke="#141414" strokeWidth="2.5" transform="rotate(-1.6 100 131)" />
-      <rect x="12" y="107" width="172" height="17" rx="3" fill="#1f4a38" transform="rotate(1.8 98 115)" />
-      <rect x="24" y="114" width="148" height="2" fill="#fff" opacity=".3" transform="rotate(1.8 98 115)" />
-      <rect x="28" y="91" width="148" height="16" rx="3" fill="#d7d7d4" transform="rotate(-2.4 102 99)" />
-      <path d="M148 98 L148 128 L153 123 L158 128 L158 97 Z" fill="#c2412d" />
-      <path className="kokcat__tail" d="M154 84 C186 88 196 66 180 54" fill="none" stroke="#141414" strokeWidth="11" strokeLinecap="round" />
-      <g className="kokcat__body">
-        <path d="M20 93 C12 55 48 29 92 31 C136 33 164 57 160 93 Z" fill="#141414" />
-        <circle cx="42" cy="57" r="28" fill="#141414" />
-        <path d="M20 41 L22 11 L40 33 Z M48 31 L64 9 L66 41 Z" fill="#141414" />
-        <path d="M28 61 q6 6 12 0 M46 61 q6 6 12 0" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
-      </g>
-    </svg>
-  )
-}
-
-// 홈의 책냥이: 노란 스탠드 불빛(가끔 깜빡) 아래 책 더미 위에서 자고, 옆 머그잔에서 김이 모락모락
-function KokCatScene({ className = '' }) {
-  return (
-    <svg className={`kokscene ${className}`} viewBox="30 100 520 420" role="img" aria-label="스탠드 불빛 아래 책 더미 위에서 자는 책냥이" focusable="false">
-      <defs>
-        <linearGradient id="kokLight" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffd666" stopOpacity=".75" />
-          <stop offset="1" stopColor="#ffe9a8" stopOpacity=".25" />
-        </linearGradient>
-      </defs>
-      <g className="kokscene__light">
-        <polygon points="250,178 330,178 470,520 110,520" fill="url(#kokLight)" />
-        <ellipse cx="290" cy="184" rx="34" ry="7" fill="#ffd23f" />
-      </g>
-      <rect x="60" y="508" width="90" height="12" rx="6" fill="#141414" />
-      <path d="M105 508 L150 300 L262 168" fill="none" stroke="#141414" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="150" cy="300" r="9" fill="#141414" />
-      <path d="M236 128 L344 128 L366 186 L214 186 Z" fill="#1f4a38" />
-      <rect x="270" y="112" width="40" height="18" rx="4" fill="#1f4a38" />
-      <rect x="190" y="472" width="250" height="48" rx="4" fill="#1c2b48" />
-      <rect x="204" y="482" width="222" height="3" fill="#fff" opacity=".35" />
-      <rect x="206" y="428" width="222" height="44" rx="4" fill="#fff" stroke="#141414" strokeWidth="3" transform="rotate(-1.5 317 450)" />
-      <rect x="222" y="440" width="30" height="20" fill="#e4e4e2" transform="rotate(-1.5 317 450)" />
-      <rect x="182" y="388" width="236" height="40" rx="4" fill="#1f4a38" transform="rotate(1.6 300 408)" />
-      <rect x="196" y="398" width="208" height="3" fill="#fff" opacity=".35" transform="rotate(1.6 300 408)" />
-      <rect x="214" y="352" width="196" height="36" rx="4" fill="#d7d7d4" transform="rotate(-2 312 370)" />
-      <path d="M372 356 L372 446 L380 438 L388 446 L388 354 Z" fill="#c2412d" />
-      <path className="kokscene__tail" d="M376 344 C404 348 412 330 398 318" fill="none" stroke="#141414" strokeWidth="12" strokeLinecap="round" />
-      <g className="kokscene__body">
-        <path d="M240 354 C232 316 268 290 312 292 C356 294 384 318 380 354 Z" fill="#141414" />
-        <circle cx="262" cy="318" r="28" fill="#141414" />
-        <path d="M240 302 L242 272 L260 294 Z M268 292 L284 270 L286 302 Z" fill="#141414" />
-        <path d="M248 322 q6 6 12 0 M266 322 q6 6 12 0" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
-      </g>
-      <g className="kokscene__z">
-        <text x="300" y="262" fontFamily="'Noto Serif KR', serif" fontSize="26" fill="#8c8c89">z</text>
-        <text x="322" y="236" fontFamily="'Noto Serif KR', serif" fontSize="20" fill="#b9b9b5">z</text>
-      </g>
-      <rect x="452" y="456" width="56" height="64" rx="8" fill="#fff" stroke="#141414" strokeWidth="3" />
-      <path d="M508 472 c22 0 22 30 0 30" fill="none" stroke="#141414" strokeWidth="3" />
-      <path className="kokscene__steam" d="M470 444 c-8 -12 8 -18 0 -30" fill="none" stroke="#b9b9b5" strokeWidth="3" strokeLinecap="round" />
-      <path className="kokscene__steam kokscene__steam--2" d="M490 444 c-8 -12 8 -18 0 -30" fill="none" stroke="#b9b9b5" strokeWidth="3" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-// 키워드 페이지: 책냥이가 도도하게 걸어오다 기지개를 켜고, 끝의 스탠드 아래 책 더미로 가서 자리 잡는다 (한 번만)
-function CatWalk() {
-  return (
-    <div className="catwalk" aria-hidden="true">
-      <div className="catwalk__lane">
-        <div className="catwalk__walker">
-          <svg viewBox="0 0 124 84" className="catwalk__svg">
-            <g className="cw-walk">
-              <path className="cw-tail" d="M32 40 C14 34 12 14 22 4" fill="none" stroke="#141414" strokeWidth="8" strokeLinecap="round" />
-              <rect className="cw-leg cw-leg--a" x="30" y="48" width="7" height="34" rx="3.5" fill="#141414" />
-              <rect className="cw-leg cw-leg--b" x="41" y="48" width="7" height="34" rx="3.5" fill="#141414" />
-              <rect className="cw-leg cw-leg--b" x="73" y="48" width="7" height="34" rx="3.5" fill="#141414" />
-              <rect className="cw-leg cw-leg--a" x="84" y="48" width="7" height="34" rx="3.5" fill="#141414" />
-              <g className="cw-bob">
-                <ellipse cx="58" cy="44" rx="32" ry="15" fill="#141414" />
-                <circle cx="94" cy="30" r="14" fill="#141414" />
-                <path d="M84 21 L86 4 L96 17 Z M98 17 L107 3 L108 22 Z" fill="#141414" />
-                <ellipse cx="100" cy="28" rx="2.6" ry="3.3" fill="#fff" />
-              </g>
-            </g>
-            <g className="cw-stretch">
-              <path d="M30 34 C20 22 24 6 36 2" fill="none" stroke="#141414" strokeWidth="8" strokeLinecap="round" />
-              <rect x="30" y="38" width="7" height="44" rx="3.5" fill="#141414" />
-              <rect x="40" y="38" width="7" height="44" rx="3.5" fill="#141414" />
-              <ellipse cx="60" cy="50" rx="33" ry="13" fill="#141414" transform="rotate(16 60 50)" />
-              <path d="M84 66 L118 80" stroke="#141414" strokeWidth="7" strokeLinecap="round" />
-              <path d="M80 70 L112 82" stroke="#141414" strokeWidth="7" strokeLinecap="round" />
-              <circle cx="96" cy="62" r="13" fill="#141414" />
-              <path d="M86 54 L86 38 L96 50 Z M100 50 L108 37 L109 56 Z" fill="#141414" />
-              <path d="M95 63 q4 4 8 0" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
-            </g>
-          </svg>
+    <header className={`phead ${className}`}>
+      {(back || right) && (
+        <div className="phead__bar">
+          {back ? (
+            <button type="button" className="iconbtn" onClick={goBack} aria-label="뒤로">
+              {Icon.back()}
+            </button>
+          ) : (
+            <span />
+          )}
+          {right}
         </div>
+      )}
+      <div className="kshelf__top">
+        <h1>{title}</h1>
+        <Cat pose="lie" />
       </div>
-      <KokCatScene className="catwalk__scene" />
-    </div>
+      <div className="kshelf__board" aria-hidden="true" />
+      {sub && <p className="phead__sub">{sub}</p>}
+    </header>
   )
 }
 
@@ -848,15 +767,45 @@ function HSec({ title, more, children, className = '' }) {
   )
 }
 
-// 책등 사진이 없을 때 그리는 책등 색 (바탕, 글자). 책마다 늘 같은 색이 나온다
-const SPINE_INK = [['#273a5c', '#fff'], ['#2f5a47', '#fff'], ['#7b3226', '#fff'], ['#d9d5c8', '#171717'], ['#c9cdd3', '#171717']]
+// 책등 한 개. 사진이 없거나 아직 오는 중이면 그 책 표지의 색과 그림을 흐리게 깔고 제목·저자를 세로로 쓴다
+const SPINE_BG = ['#273a5c', '#2f5a47', '#7b3226', '#4a4438', '#3d4a5a']
+function Spine({ book, onRatio }) {
+  const src = spineUrl(book.cover_url)
+  const [st, setSt] = useState('')
+  useEffect(() => setSt(''), [src])
+  return (
+    <>
+      {st !== 'ok' && (
+        <span className="kbook__spine kbook__spine--drawn" style={{ background: SPINE_BG[Number(String(book.isbn13).slice(-3)) % SPINE_BG.length] }}>
+          {book.cover_url && <Cover src={book.cover_url} alt="" className="kbook__art" />}
+          <b>{shortTitle(book.title)}</b>
+          <i>{cleanAuthor(book.author)}</i>
+        </span>
+      )}
+      {src && st !== 'no' && (
+        <img
+          className="kbook__spine"
+          src={src}
+          alt=""
+          draggable="false"
+          onLoad={(e) => {
+            setSt('ok')
+            onRatio?.(e.currentTarget.naturalWidth / Math.max(1, e.currentTarget.naturalHeight))
+          }}
+          onError={() => setSt('no')}
+        />
+      )}
+    </>
+  )
+}
+
 const SHELF_BOX = 1.16 // 책장 안쪽의 가로 ÷ 세로
 const SHELF_H = [1, 0.97, 1, 0.955, 0.985] // 책마다 키를 조금씩 다르게
 
 // 오늘의 콕: 1~5위를 책등으로 꽂아 두고, 고른 책만 표지를 보여 준다.
 // 책 두께와 표지 폭은 사진의 실제 비율을 따르고, 다섯 권이 칸을 넘치면 다 같이 조금 작게 한다.
 function KokShelf({ books, on, onPick }) {
-  const [size, setSize] = useState({}) // isbn13 → { s: 책등 비율, c: 표지 비율, no: 책등 사진 없음 }
+  const [size, setSize] = useState({}) // isbn13 → { s: 책등 비율, c: 표지 비율 }
   const [seen, setSeen] = useState(() => new Set()) // 한 번이라도 꺼낸 책만 표지를 받는다
   const [wake, setWake] = useState(0)
   const put = (id, v) => setSize((m) => ({ ...m, [id]: { ...m[id], ...v } }))
@@ -866,7 +815,12 @@ function KokShelf({ books, on, onPick }) {
   const sum = thick.reduce((a, x) => a + x, 0)
   // 어느 책을 꺼내도 책 키가 바뀌지 않게, 가장 넓어지는 경우에 맞춘다 (책 사이 틈 1.25%씩 뺀 0.95)
   const fit = Math.min(1, (SHELF_BOX * 0.95) / Math.max(...books.map((_, i) => sum - thick[i] + front[i])))
-  const width = (i) => `${(((i === on ? front[i] : thick[i]) * fit) / SHELF_BOX) * 100}%`
+  // 남는 자리는 다섯 권이 나눠 가져 책장이 늘 꽉 찬다
+  const raw = books.map((_, i) => (i === on ? front[i] : thick[i]))
+  const room = 100 - 1.25 * (books.length - 1)
+  const natural = (raw.reduce((a, x) => a + x, 0) * fit * 100) / SHELF_BOX
+  const grow = Math.min(1.3, room / natural)
+  const width = (i) => `${((raw[i] * fit * 100) / SHELF_BOX) * grow}%`
   const pick = (b, i) => {
     if (i === on) return go(`/book/${encodeURIComponent(b.isbn13)}`)
     setWake((k) => k + 1)
@@ -884,8 +838,6 @@ function KokShelf({ books, on, onPick }) {
         <div className="kshelf__row" style={{ aspectRatio: SHELF_BOX }}>
           {books.map((b, i) => {
             const open = i === on
-            const spine = size[b.isbn13]?.no ? null : spineUrl(b.cover_url)
-            const [bg, ink] = SPINE_INK[Number(String(b.isbn13).slice(-3)) % SPINE_INK.length]
             return (
               <button
                 key={b.isbn13}
@@ -895,13 +847,7 @@ function KokShelf({ books, on, onPick }) {
                 onClick={() => pick(b, i)}
                 aria-label={`${i + 1}위 ${shortTitle(b.title)} ${open ? '자세히 보기' : '꺼내 보기'}`}
               >
-                {spine ? (
-                  <img className="kbook__spine" src={spine} alt="" draggable="false" onLoad={(e) => put(b.isbn13, { s: ratio(e) })} onError={() => put(b.isbn13, { no: true })} />
-                ) : (
-                  <span className="kbook__spine kbook__spine--drawn" style={{ background: bg, color: ink }}>
-                    {shortTitle(b.title)}
-                  </span>
-                )}
+                <Spine book={b} onRatio={(v) => put(b.isbn13, { s: v })} />
                 {(open || seen.has(b.isbn13)) && <Cover src={b.cover_url} alt="" className="kbook__cover" title={b.title} big onLoad={(e) => put(b.isbn13, { c: ratio(e) })} />}
               </button>
             )
@@ -957,6 +903,84 @@ function TodayKok({ books, keywords }) {
   )
 }
 
+// 돌아가는 표지: 책장에 꽂힌 다섯 권 다음(6~10위)을 하나씩 넘겨 보여 준다. 글씨는 표지 아래에만 둔다
+function TurnCovers({ books, from }) {
+  const stateMap = useContext(StateCtx)
+  const n = books.length
+  const [idx, setIdx] = useState(0)
+  const [hold, setHold] = useState(false)
+  const start = useRef(null)
+  const swiped = useRef(false)
+  const move = (to) => setIdx(((to % n) + n) % n)
+  useEffect(() => {
+    if (n < 2 || hold || reduceMotion()) return
+    const t = setInterval(() => setIdx((i) => (i + 1) % n), 4000)
+    return () => clearInterval(t)
+  }, [n, hold])
+  if (n === 0) return null
+  const cur = books[Math.min(idx, n - 1)]
+  const onUp = (e) => {
+    if (start.current == null) return
+    const dx = e.clientX - start.current
+    start.current = null
+    if (Math.abs(dx) > 30) {
+      swiped.current = true
+      move(dx < 0 ? idx + 1 : idx - 1)
+    }
+  }
+  return (
+    <div className="turn">
+      <div
+        className="turn__stage"
+        onPointerDown={(e) => {
+          start.current = e.clientX
+          swiped.current = false
+          setHold(true)
+        }}
+        onPointerUp={onUp}
+        onPointerCancel={() => (start.current = null)}
+      >
+        {books.map((b, i) => {
+          let o = (i - idx + n) % n
+          if (o > n / 2) o -= n
+          const a = Math.min(Math.abs(o), 2)
+          return (
+            <button
+              key={b.isbn13}
+              type="button"
+              className="turn__card"
+              style={{ transform: `translateX(${[0, 66, 112][a] * Math.sign(o)}%) scale(${[1, 0.76, 0.58][a]})`, zIndex: 3 - a }}
+              onClick={() => {
+                if (swiped.current) swiped.current = false
+                else if (o === 0) go(`/book/${encodeURIComponent(b.isbn13)}`)
+                else move(i)
+              }}
+              aria-label={`${from + i}위 ${shortTitle(b.title)}${o === 0 ? ' 자세히 보기' : ''}`}
+            >
+              <Cover src={b.cover_url} alt="" className="turn__cover" title={b.title} big />
+            </button>
+          )
+        })}
+      </div>
+      <div className="turn__foot">
+        <button type="button" className="iconbtn" onClick={() => (setHold(true), move(idx - 1))} aria-label="이전 책">
+          {Icon.chev('left')}
+        </button>
+        <a className="turn__text" href={`/book/${encodeURIComponent(cur.isbn13)}`}>
+          <b>
+            {from + idx}위 {shortTitle(cur.title)}
+          </b>
+          <span>{cleanAuthor(cur.author)}</span>
+          <small>{rankSentence(stateMap.get(cur.isbn13))}</small>
+        </a>
+        <button type="button" className="iconbtn" onClick={() => (setHold(true), move(idx + 1))} aria-label="다음 책">
+          {Icon.chev('right')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function HomeWords({ keywords, className = '' }) {
   if (!keywords?.words?.length) return null
   return (
@@ -997,10 +1021,136 @@ function RiseList({ books }) {
   )
 }
 
-// 우리 동네 인기 책: 정보나루 지역별 인기대출(v_region_map, 지역마다 30위까지) 가운데 앞 다섯 권.
+// 우리 동네 인기 책: 지도나 탭에서 지역을 고르면 인기 책(v_region_map, 지역마다 30위까지)과 순위가 오른 책(v_region_books)이 함께 바뀐다.
 // 강원(32)·전북(35)은 정보나루 지역 자료가 비어 있어 고를 수 없게 한다 (11-26 확인)
 const REGION_NO_DATA = new Set(['32', '35'])
 const REGION_TABS = ['11', '31', '23', '21']
+function RegionMap({ region, setRegion, rows, nameOf }) {
+  const [shape, setShape] = useState(null)
+  const [hover, setHover] = useState(null) // { code, x, y, w }
+  const wrap = useRef(null)
+  useEffect(() => {
+    let off = false
+    import('./koreaMap.js').then((m) => !off && setShape(m)).catch(() => {})
+    return () => {
+      off = true
+    }
+  }, [])
+  const tip = hover ? (rows || []).filter((r) => r.region === hover.code && !(r.addition_symbol || '').startsWith('7')).slice(0, 3) : []
+  const onMove = (code) => (e) => {
+    const box = wrap.current?.getBoundingClientRect()
+    if (box && e.pointerType === 'mouse') setHover({ code, x: e.clientX - box.left, y: e.clientY - box.top, w: box.width })
+  }
+  return (
+    <div className="rmap">
+      <div className="rmap__map" ref={wrap} onPointerLeave={() => setHover(null)}>
+        {shape ? (
+          <svg viewBox={shape.KOREA_VIEWBOX} role="group" aria-label="지도에서 지역 고르기">
+            {Object.entries(shape.KOREA_PATHS).map(([code, d]) => {
+              const none = REGION_NO_DATA.has(code)
+              return (
+                <path
+                  key={code}
+                  d={d}
+                  className={`rmap__r${none ? ' is-none' : ''}${region === code ? ' is-sel' : ''}`}
+                  onPointerMove={onMove(code)}
+                  onClick={() => !none && (setRegion(code), setHover(null))}
+                  tabIndex={none ? -1 : 0}
+                  role="button"
+                  aria-pressed={region === code}
+                  aria-disabled={none || undefined}
+                  aria-label={`${nameOf(code)}${none ? ' (자료 없음)' : ''}`}
+                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !none && (e.preventDefault(), setRegion(code))}
+                />
+              )
+            })}
+          </svg>
+        ) : (
+          <div className="rmap__ph" />
+        )}
+        {hover && (
+          <div className={`rmap__tip${hover.y < 170 ? ' is-below' : ''}`} style={{ left: Math.min(Math.max(hover.x, 106), Math.max(hover.w - 106, 106)), top: hover.y }}>
+            <b>{nameOf(hover.code)}</b>
+            {REGION_NO_DATA.has(hover.code) ? (
+              <small>정보나루에 이 지역 대출 자료가 없어요</small>
+            ) : tip.length ? (
+              <ol>
+                {tip.map((b, i) => (
+                  <li key={b.isbn13}>
+                    <span>{i + 1}</span>
+                    <span>{shortTitle(b.title)}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <small>{rows === null ? '불러오는 중이에요…' : '오늘은 자료가 없어요'}</small>
+            )}
+          </div>
+        )}
+      </div>
+      <p className="rmap__credit">
+        강원·전북은 정보나루에 자료가 없어요. 지도{' '}
+        <a href="https://mapsvg.com/maps/south-korea" target="_blank" rel="noopener noreferrer">
+          MapSVG
+        </a>{' '}
+        (CC BY 4.0)
+      </p>
+    </div>
+  )
+}
+
+// 고른 지역에서 지난번보다 순위가 오른 책 네 권
+function RegionRise({ region, name }) {
+  const [rows, setRows] = useState(null)
+  useEffect(() => {
+    let off = false
+    setRows(null)
+    supabase
+      .from('v_region_books')
+      .select('isbn13,rank,rank_diff,new_entry,title,author,cover_url,addition_symbol')
+      .eq('region', region)
+      .limit(100)
+      .then(({ data }) => !off && setRows(data || []))
+    return () => {
+      off = true
+    }
+  }, [region])
+  const picks = (rows || [])
+    .filter((b) => !(b.addition_symbol || '').startsWith('7') && (b.rank_diff > 0 || b.new_entry))
+    .sort((a, b) => (b.new_entry ? 100 - b.rank : b.rank_diff) - (a.new_entry ? 100 - a.rank : a.rank_diff))
+    .slice(0, 4)
+  return (
+    <div className="hregion__rise">
+      <h3>{name}에서 순위가 오른 책</h3>
+      {rows === null ? (
+        <p className="hsec__state">불러오는 중이에요…</p>
+      ) : picks.length ? (
+        <ol className="rlist">
+          {picks.map((b) => (
+            <li key={b.isbn13}>
+              <a href={`/book/${encodeURIComponent(b.isbn13)}`}>
+                <Cover src={b.cover_url} alt="" className="rlist__cover" title={b.title} />
+                <span className="rlist__t">
+                  <b>{shortTitle(b.title)}</b>
+                  <small>{cleanAuthor(b.author)}</small>
+                </span>
+                <span className="rlist__n">
+                  <b>{b.new_entry ? '새로 들어옴' : `▲ ${b.rank_diff}`}</b>
+                  <small>
+                    {name} {b.rank}위
+                  </small>
+                </span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="hsec__state">아직 비교할 기록이 부족해요. 며칠 뒤에 다시 보여 드릴게요.</p>
+      )}
+    </div>
+  )
+}
+
 function RegionBooks({ libs }) {
   const [stored, setRegion] = useStored('chaekkok.region', regionOfAddr(libs[0]?.address))
   const region = stored && !REGION_NO_DATA.has(stored) ? stored : '11'
@@ -1022,6 +1172,9 @@ function RegionBooks({ libs }) {
   const list = (rows || []).filter((r) => r.region === region && !(r.addition_symbol || '').startsWith('7')).slice(0, 5)
   return (
     <HSec title="우리 동네 인기 책" more={RANK_REGIONS.some((r) => r.code === region) ? { href: rankHref(nameOf(region)), label: `${nameOf(region)} 100위` } : null} className="hregion">
+      <div className="hregion__grid">
+      <RegionMap region={region} setRegion={setRegion} rows={rows} nameOf={nameOf} />
+      <div className="hregion__side">
       <div className="utabs" role="group" aria-label="지역 고르기">
         {tabs.map((c) => (
           <button key={c} type="button" className={c === region ? 'is-on' : ''} aria-pressed={c === region} onClick={() => setRegion(c)}>
@@ -1058,6 +1211,7 @@ function RegionBooks({ libs }) {
       ) : (
         <p className="hsec__state">이 지역은 오늘 자료가 없어요.</p>
       )}
+      <RegionRise region={region} name={nameOf(region)} />
       {libs.length > 0 ? (
         <div className="mylib mylib--list">
           {libs.slice(0, 3).map((l) => (
@@ -1077,6 +1231,8 @@ function RegionBooks({ libs }) {
           <b>정하기</b>
         </a>
       )}
+      </div>
+      </div>
     </HSec>
   )
 }
@@ -1102,8 +1258,10 @@ function StaleNote({ at }) {
 }
 
 function Home({ feed, keywords, loading, error, stale, hitStats, unread, libs }) {
-  const top5 = dedupeSame(feed.composite.filter((b) => !isChildBook(b))).slice(0, 5)
-  const used = new Set(top5.map((b) => shortTitle(b.title)))
+  const top10 = dedupeSame(feed.composite.filter((b) => !isChildBook(b))).slice(0, 10)
+  const top5 = top10.slice(0, 5)
+  const next5 = top10.slice(5)
+  const used = new Set(top10.map((b) => shortTitle(b.title)))
   const rising = dedupeSame(feed.rising.filter((b) => !isChildBook(b) && !used.has(shortTitle(b.title)))).slice(0, 5)
   rising.forEach((b) => used.add(shortTitle(b.title)))
   const tasteCovers = dedupeSame(feed.composite.filter((b) => b.cover_url && !isChildBook(b) && !used.has(shortTitle(b.title)))).slice(0, 5)
@@ -1121,6 +1279,9 @@ function Home({ feed, keywords, loading, error, stale, hitStats, unread, libs })
         </span>
       </header>
       <div className="home2">
+        <p className="home2__slogan">
+          도서관과 서점 사이, <b>책콕</b>
+        </p>
         <div className="home2__find">
           <a className="findbox" href="/search">
             {Icon.search()}
@@ -1143,6 +1304,13 @@ function Home({ feed, keywords, loading, error, stale, hitStats, unread, libs })
                 )}
               </div>
               <div>
+                {next5.length > 1 && (
+                  <HSec title="그다음 뜨는 책" more={{ href: '/trend', label: '전체 순위' }}>
+                    <TurnCovers books={next5} from={6} />
+                  </HSec>
+                )}
+              </div>
+              <div className="home2__full">
                 <RegionBooks libs={libs || []} />
               </div>
               <div>
@@ -1580,12 +1748,8 @@ function Hits({ stats, index }) {
   const s = stats
   return (
     <>
-      <header className="pagehead">
-        <Eyebrow>TRACK RECORD</Eyebrow>
-        <h1 className="h1 display">책콕 적중 기록</h1>
-        <span className="sub">책콕이 먼저 알아본 책은 실제로 떴을까요?</span>
-      </header>
-      <div className="stack">
+      <PageHead title="책콕 적중 기록" sub="책콕이 먼저 알아본 책은 실제로 떴을까요?" />
+      <div className="stack stack--cols">
         {!s && <section className="card"><Loading /></section>}
         {s && (
           <section className="card rise">
@@ -1784,21 +1948,13 @@ function Trend({ tab, feed, loading, error, stale, prefs, interests, setInterest
     const shown = list.slice(0, more ? LIST_SIZE : 12)
     return (
       <section className="card gal">
-        <i className="gal__line" aria-hidden="true" />
-        <div className="gal__bar">
-          <div>
-            <h1 className="gal__title">뜨는 책</h1>
-            <p className="sub gal__desc">
-              {DATE_LABEL} · {desc}
-            </p>
-          </div>
-          <div className="gal__tabs" role="tablist">
-            {TABS.map((t) => (
-              <a key={t.id} role="tab" aria-selected={tab === t.id} className={`gal__tab${tab === t.id ? ' is-on' : ''}`} href={`/trend/${t.id}`}>
-                {t.label}
-              </a>
-            ))}
-          </div>
+        <PageHead title="트렌드" sub={`${DATE_LABEL} · ${desc}`} />
+        <div className="utabs" role="tablist">
+          {TABS.map((t) => (
+            <a key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'is-on' : ''} href={`/trend/${t.id}`}>
+              {t.label}
+            </a>
+          ))}
         </div>
         <div className="gal__cats">
           {tab !== 'recommended' && tab !== 'rising' && (
@@ -1854,18 +2010,11 @@ function Trend({ tab, feed, loading, error, stale, prefs, interests, setInterest
   return (
     <div className="split">
       <div className="split__main">
-      <header className="pagehead pagehead--withmenu">
-        <Eyebrow>TREND</Eyebrow>
-        <h1 className="h1 display">트렌드</h1>
-        <span className="sub">{DATE_LABEL} · 전국 공공도서관 대출 데이터</span>
-        <button className={`iconbtn menubtn${prefs.on || interests.length ? ' has-set' : ''}`} onClick={() => setMenu(true)} aria-label="내 취향 설정">
-          {Icon.menu()}
-        </button>
-      </header>
+      <PageHead title="트렌드" sub={`${DATE_LABEL} · 전국 공공도서관 대출 데이터`} />
       {menu && <PrefsSheet prefs={prefs} interests={interests} setInterests={setInterests} onOpenFilter={onOpenFilter} onClose={() => setMenu(false)} />}
-      <div className="tabs" role="tablist">
+      <div className="utabs utabs--page" role="tablist">
         {TABS.map((t) => (
-          <a key={t.id} role="tab" aria-selected={tab === t.id} className={`tabs__item${tab === t.id ? ' is-on' : ''}`} href={`/trend/${t.id}`}>
+          <a key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'is-on' : ''} href={`/trend/${t.id}`}>
             {t.label}
           </a>
         ))}
@@ -1884,7 +2033,12 @@ function Trend({ tab, feed, loading, error, stale, prefs, interests, setInterest
           ))}
         </div>
       )}
-      <p className="listdesc">{desc}</p>
+      <div className="listbar">
+        <p>{desc}</p>
+        <button type="button" onClick={() => setMenu(true)}>
+          {prefs.on || interests.length ? '내 취향 적용 중' : '내 취향 설정'}
+        </button>
+      </div>
       <div className="list">
         {waiting && <Loading />}
         {error && <LoadError />}
@@ -2570,11 +2724,7 @@ function Drafts() {
   }
   return (
     <>
-      <header className="pagehead">
-        <Eyebrow>BLOG DRAFT</Eyebrow>
-        <h1 className="h1 display">블로그 초안</h1>
-        <span className="sub">매일 아침 데이터가 들어오면 자동으로 만들어져요. 복사해서 네이버 블로그에 붙여 넣으세요.</span>
-      </header>
+      <PageHead title="블로그 초안" sub="매일 아침 데이터가 들어오면 자동으로 만들어져요. 복사해서 네이버 블로그에 붙여 넣으세요." />
       <div className="stack">
         {!list && <section className="card"><Loading /></section>}
         {list && list.length === 0 && <section className="card"><p className="state">아직 만들어진 초안이 없어요.</p></section>}
@@ -3281,10 +3431,16 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
   if (!book) {
     return (
       <div className="detail">
-        <header className="detail__bar">
-          <button className="iconbtn" onClick={back} aria-label="뒤로">{Icon.back()}</button>
-        </header>
-        {loading ? <Loading /> : <p className="state">책 정보를 찾지 못했어요.</p>}
+        {loading ? (
+          <>
+            <header className="detail__bar">
+              <button className="iconbtn" onClick={back} aria-label="뒤로">{Icon.back()}</button>
+            </header>
+            <Loading />
+          </>
+        ) : (
+          <PageHead back title="책 정보를 찾지 못했어요" sub="주소가 맞는지 확인하거나 제목으로 다시 찾아 주세요." />
+        )}
       </div>
     )
   }
@@ -3302,6 +3458,15 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
   const hist = (usage?.loan_history || []).filter((h) => h.loanCnt != null)
   const topGrp = [...(usage?.loan_grps || [])].filter((x) => x.age && x.gender && x.loanCnt > 0).sort((a, b) => b.loanCnt - a.loanCnt)[0]
   const ranked = (rankHist || []).filter((x) => x.rank_now != null)
+  const [lastM, prevM] = [hist[hist.length - 1], hist[hist.length - 2]]
+  const monthOf = (m) => Number((m?.month?.match(/(\d+)월/) || [])[1])
+  const facts = [
+    ['분야 순위', rankNow != null ? `${cat} ${rankNow}위` : deepRank ? `${cat} ${deepRank.rank}위` : '1000위 밖'],
+    lastM && [`${monthOf(lastM)}월 대출`, `${lastM.loanCnt.toLocaleString()}회`, prevM?.loanCnt ? `${monthOf(prevM)}월보다 ${lastM.loanCnt >= prevM.loanCnt ? '+' : ''}${Math.round((lastM.loanCnt / prevM.loanCnt - 1) * 100).toLocaleString()}%` : ''],
+    topGrp && ['많이 빌린 독자', grpLab(topGrp)],
+    st?.stage && ['트렌드 단계', st.stage],
+    st?.first_spotted && ['책콕이 처음 포착', fmtDate(st.first_spotted)],
+  ].filter(Boolean)
   const onHeart = () => {
     toggleWish(book)
     setWake((k) => k + 1)
@@ -3421,6 +3586,17 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
   const Numbers = tabs.length > 0 && (
     <section className="bd__sec bd__nums">
       <h2>얼마나 읽히고 있나</h2>
+      <dl className="bfacts">
+        {facts.map(([k, v, more]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>
+              {v}
+              {more && <small>{more}</small>}
+            </dd>
+          </div>
+        ))}
+      </dl>
       <div className="utabs" role="group" aria-label="보고 싶은 기록">
         {tabs.map(([id, label]) => (
           <button key={id} type="button" className={cur === id ? 'is-on' : ''} aria-pressed={cur === id} onClick={() => setTab(id)}>
@@ -3435,7 +3611,6 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
             {st?.stage && <StageLine stage={st.stage} />}
             <Forecast st={st} compact />
             {st?.stage && st.stage !== '스테디' && <WhyRising isbn={book.isbn13} />}
-            {st?.first_spotted && <p className="bd__fine">책콕은 {fmtDate(st.first_spotted)}에 이 책을 처음 알아봤어요.</p>}
           </>
         )}
         {cur === 'who' && <WhoBorrowed bare groups={usage?.loan_grps} cat={(book.classNameFull || '').split('>')[0].trim()} child={isChildBook(book)} />}
@@ -3660,14 +3835,9 @@ function TastePage({ feed, loading }) {
 
   return (
     <div className="taste">
-      <header className="pagehead">
-        <Eyebrow>MY TASTE</Eyebrow>
-        <h1 className="h1 display">내 취향 찾기</h1>
-        <span className="sub">표지를 보고 끌리면 좋아요, 아니면 별로를 눌러 주세요. 읽지 않은 책도 괜찮아요.</span>
-      </header>
+      <PageHead title="내 취향 찾기" sub="표지를 보고 끌리면 좋아요, 아니면 별로를 눌러 주세요. 읽지 않은 책도 괜찮아요." />
 
       <section className="card taste__deck" ref={deckRef}>
-        <KokCat className="kokcat--deck" />
         <div className="taste__progress">
           <span>
             분류 <b className="num">{Math.min(sorted, TASTE_NEED)}</b> / {TASTE_NEED}
@@ -4030,15 +4200,14 @@ function Search() {
   const remember = () => term && setRecent((r) => [term, ...(r || []).filter((x) => x !== term)].slice(0, 8))
   return (
     <>
-      <header className="searchbar">
-        <button className="iconbtn" onClick={() => (window.history.length > 1 ? window.history.back() : go('/'))} aria-label="뒤로">
-          {Icon.back()}
-        </button>
-        <label className="search search--bar">
+      <PageHead title="책 찾기" back />
+      <div className="findbar">
+        <label className="findbox">
+          {Icon.search()}
           <span className="sr-only">책 제목이나 저자</span>
           <input autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="책 제목이나 저자" />
         </label>
-      </header>
+      </div>
       <div className="list">
         {term.length < 1 && (
           <div className="searchhint">
@@ -4162,28 +4331,13 @@ function KeywordPage({ word, index }) {
     }
     // 피드가 늦게 오면 한 번 더 (제목 일치 책과 순위 정보를 붙이려고)
   }, [word, ready]) // eslint-disable-line react-hooks/exhaustive-deps
-  const back = () => (window.history.length > 1 ? window.history.back() : go('/'))
   const tagged = res.list.filter((b) => !b.byTitle).length
   // 넓은 화면: 트렌드와 같은 갤러리형
   if (wide) {
     const n = res.list.length
     return (
       <section className="card gal kwgal">
-        <button className="iconbtn kwgal__back" onClick={back} aria-label="뒤로">
-          {Icon.back()}
-        </button>
-        <i className="gal__line" aria-hidden="true" />
-        <div className="gal__bar">
-          <div>
-            <p className="kwgal__label">이 단어가 들어간 요즘 책</p>
-            <h1 className="gal__title kwgal__title">
-              <span className="kwgal__hash">#</span>
-              <span className="kwgal__word">{word}</span>
-            </h1>
-            <p className="sub gal__desc">{res.loading ? '관련 책을 모으는 중이에요' : n ? `관련 책 ${n}권 · 요즘 뜨는 순서` : '아직 관련 책이 없어요'}</p>
-          </div>
-          <CatWalk key={word} />
-        </div>
+        <PageHead back title={word} sub={res.loading ? '관련 책을 모으는 중이에요' : n ? `이 단어가 들어간 요즘 책 ${n}권을 뜨는 순서로 모았어요` : '아직 관련 책이 없어요'} />
         {res.related.length > 0 && (
           <div className="gal__cats kwgal__related">
             <span className="kwgal__rlabel">함께 나온 키워드</span>
@@ -4220,20 +4374,7 @@ function KeywordPage({ word, index }) {
   }
   return (
     <>
-      <header className="detail__bar">
-        <button className="iconbtn" onClick={back} aria-label="뒤로">{Icon.back()}</button>
-      </header>
-      <header className="pagehead pagehead--tight kwpage__head">
-        <CatWalk key={word} />
-        <Eyebrow>KEYWORD</Eyebrow>
-        <h1 className="h1 display kwpage__title">
-          <span className="tag__hash">#</span>
-          {word}
-        </h1>
-        <span className="sub">
-          {res.loading ? '관련 책을 모으는 중이에요' : res.list.length ? `관련 책 ${res.list.length}권 · 요즘 뜨는 순서` : '아직 관련 책이 없어요'}
-        </span>
-      </header>
+      <PageHead back title={word} sub={res.loading ? '관련 책을 모으는 중이에요' : res.list.length ? `이 단어가 들어간 요즘 책 ${res.list.length}권을 뜨는 순서로 모았어요` : '아직 관련 책이 없어요'} />
       <div className="stack">
         {res.related.length > 0 && (
           <section className="card">
@@ -4492,19 +4633,10 @@ function Alerts({ alerts, markRead, clear }) {
   useEffect(() => {
     markRead()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const back = () => (window.history.length > 1 ? window.history.back() : go('/'))
   const TONE = { wish: 'ginkgo', hit: 'ginkgo', keyword: 'kw', interest: 'spot' }
   return (
     <>
-      <header className="detail__bar">
-        <button className="iconbtn" onClick={back} aria-label="뒤로">{Icon.back()}</button>
-        <a className="pill pill--btn alerts__set" href="/my">알림 설정</a>
-      </header>
-      <header className="pagehead pagehead--tight">
-        <Eyebrow>NOTIFICATIONS</Eyebrow>
-        <h1 className="h1 display">알림</h1>
-        <span className="sub">앱을 열 때마다 지난번과 비교해서 새 소식을 모아요</span>
-      </header>
+      <PageHead back title="알림" sub="앱을 열 때마다 지난번과 비교해서 새 소식을 모아요" right={<a className="phead__link" href="/my">알림 설정</a>} />
       <div className="stack">
         <section className="card card--list">
           {alerts.length === 0 && (
@@ -4862,20 +4994,14 @@ function RankPage({ slug }) {
       off = true
     }
   }, [slug]) // eslint-disable-line react-hooks/exhaustive-deps
-  const back = () => (window.history.length > 1 ? window.history.back() : go('/'))
   const dateLabel = res.date ? `${Number(res.date.slice(5, 7))}월 ${Number(res.date.slice(8, 10))}일 기준` : ''
   return (
     <>
-      <header className="detail__bar">
-        <button className="iconbtn" onClick={back} aria-label="뒤로">
-          {Icon.back()}
-        </button>
-      </header>
-      <header className="pagehead pagehead--tight">
-        <Eyebrow>RANKING</Eyebrow>
-        <h1 className="h1 display">{head}</h1>
-        <span className="sub">
-          {week && (age || region)
+      <PageHead
+        back
+        title={head}
+        sub={
+          week && (age || region)
             ? `${weekLabel(week)} 주간 순위${dateLabel ? ' · ' + dateLabel : ''} · ▲는 그 전 주보다 오른 계단`
             : !slug
             ? '공공도서관 인기대출 순위를 연령별·지역별로 모았어요. 매일 새로 바뀌어요.'
@@ -4883,9 +5009,9 @@ function RankPage({ slug }) {
               ? `전국 공공도서관 ${age.label} 인기대출 100위${dateLabel ? ' · ' + dateLabel : ''}`
               : region
                 ? `${region.label} 공공도서관 인기대출 100위${dateLabel ? ' · ' + dateLabel : ''} · ▲는 지난주보다 오른 계단`
-                : '아래에서 보고 싶은 순위를 골라 주세요.'}
-        </span>
-      </header>
+                : '아래에서 보고 싶은 순위를 골라 주세요.'
+        }
+      />
       <div className="stack">
         {(age || region) && weeks.length > 0 && (
           <div className="chips chips--wrap">
@@ -4900,7 +5026,7 @@ function RankPage({ slug }) {
           </div>
         )}
         {(age || region) && (
-          <section className="card card--list">
+          <section className="card card--list ranklist">
             {res.loading && <Loading />}
             {res.error && <p className="state state--error">순위를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>}
             {!res.loading && !res.error && res.list.length === 0 && <p className="state">아직 모인 순위가 없어요.</p>}
@@ -4922,20 +5048,10 @@ function RankPage({ slug }) {
 // 글은 src/about.js (로봇용 본문 api/page.js aboutPage와 같이 씀)
 function AboutPage() {
   useEffect(() => setPageMeta('계산 방법·자주 묻는 질문 | 책콕', '/about'), [])
-  const back = () => (window.history.length > 1 ? window.history.back() : go('/'))
   return (
     <>
-      <header className="detail__bar">
-        <button className="iconbtn" onClick={back} aria-label="뒤로">
-          {Icon.back()}
-        </button>
-      </header>
-      <header className="pagehead pagehead--tight">
-        <Eyebrow>ABOUT</Eyebrow>
-        <h1 className="h1 display">계산 방법·자주 묻는 질문</h1>
-        <span className="sub">책콕 순위와 점수가 어떻게 만들어지는지 숨김없이 적어 둘게요.</span>
-      </header>
-      <div className="stack">
+      <PageHead back title="계산 방법·자주 묻는 질문" sub="책콕 순위와 점수가 어떻게 만들어지는지 숨김없이 적어 둘게요." />
+      <div className="stack stack--cols">
         <section className="card">
           <h2 className="h3">트렌드 단계</h2>
           <p className="sub">책이 뜨기 시작해서 자리 잡기까지를 네 단계로 나눠요.</p>
@@ -5293,7 +5409,6 @@ function LibraryPage({ libCode, libs, setLibs }) {
   useEffect(() => {
     if (info?.name) setPageMeta(`${info.name} | 책콕`, `/library/${libCode}`)
   }, [info?.name, libCode])
-  const back = () => (window.history.length > 1 ? window.history.back() : go('/my'))
   const toggleSave = () =>
     setLibs((cur) =>
       cur.some((x) => x.libCode === libCode)
@@ -5331,32 +5446,23 @@ function LibraryPage({ libCode, libs, setLibs }) {
   }
   return (
     <div className="libpage">
-      <section className="card libpage__head">
-        <div className="libpage__bar">
-          <button className="iconbtn" onClick={back} aria-label="뒤로">{Icon.back()}</button>
-          {info && (
-            <button className={`pill pill--btn libpage__save${saved ? ' is-on' : ''}`} onClick={toggleSave} disabled={!saved && libs.length >= MAX_LIBS} aria-pressed={saved}>
-              {saved ? '내 도서관 ✓' : '도서관 찜하기'}
+      <PageHead
+        back
+        title={info?.name || '도서관'}
+        sub={info && [info.address, info.closedToday && '오늘 휴관'].filter(Boolean).join(' · ')}
+        right={
+          info && (
+            <button type="button" className={`savebtn savebtn--text${saved ? ' is-on' : ''}`} onClick={toggleSave} disabled={!saved && libs.length >= MAX_LIBS} aria-pressed={saved}>
+              {saved ? '내 도서관이에요' : '도서관 찜하기'}
             </button>
-          )}
-        </div>
-        {info && (
-          <div className="libpage__titlebox">
-            <Eyebrow>LIBRARY</Eyebrow>
-            <h1 className="h1 display libpage__title">{info.name}</h1>
-            <span className="sub">{info.address}</span>
-            <span className="lib__badges">
-              {info.closedToday && <span className="pill pill--warn">오늘 휴관</span>}
-              {data?.fresh && <span className="pill pill--up">최근 데이터 있음</span>}
-            </span>
-          </div>
-        )}
-      </section>
+          )
+        }
+      />
       {loading && <section className="card"><Loading /></section>}
       {error && !info && <section className="card"><p className="state state--error">{error}</p></section>}
       {info && (
         <>
-          <div className="stack libpage__stack">
+          <div className="stack stack--cols libpage__stack">
             <section className="card rise">
               <div className="libpage__acts">
                 <a className="btn btn--soft" href={mapLink(info)} target="_blank" rel="noopener noreferrer">지도 보기</a>
@@ -5704,17 +5810,40 @@ function LibraryPicker({ libs, setLibs, onClose }) {
 
 /* ================= 콕한 책 ================= */
 
+// 콕한 책 책장: 콕한 책이 책등으로 꽂힌다. 많으면 옆으로 넘겨 본다
+function SpineShelf({ books }) {
+  const [size, setSize] = useState({})
+  return (
+    <div className="myshelf">
+      <div className="myshelf__case">
+        {books.map((b, i) => (
+          <a
+            key={b.isbn13}
+            className="kbook"
+            href={`/book/${encodeURIComponent(b.isbn13)}`}
+            aria-label={shortTitle(b.title)}
+            title={shortTitle(b.title)}
+            style={{ height: `${SHELF_H[i % 5] * 100}%`, aspectRatio: String(Math.min(0.2, Math.max(0.08, size[b.isbn13] || 0.12))) }}
+          >
+            <Spine book={b} onRatio={(v) => setSize((m) => ({ ...m, [b.isbn13]: v }))} />
+          </a>
+        ))}
+        {!books.length && <p>아직 꽂힌 책이 없어요</p>}
+      </div>
+      <div className="myshelf__base" aria-hidden="true" />
+    </div>
+  )
+}
+
 function Wish({ wish, index, toggleWish, hits, alertState, push, base }) {
   const wide = useWide()
   const items = wish.map((w) => ({ ...w, live: index.get(w.isbn13), hit: hits.get(w.isbn13) }))
   return (
+    <>
+    <PageHead title="콕한 책" />
+    <SpineShelf books={items} />
     <div className="split">
       <div className="split__main">
-      <header className="pagehead">
-        <Eyebrow>MY BOOKS</Eyebrow>
-        <h1 className="h1 display">콕한 책</h1>
-        <span className="sub">이 기기에 저장돼요</span>
-      </header>
       <div className="stack">
         <section className="card">
           <div className="statgrid">
@@ -5735,9 +5864,8 @@ function Wish({ wish, index, toggleWish, hits, alertState, push, base }) {
         <section className="card card--list wishlist">
           {items.length === 0 && (
             <div className="empty">
-              <KokCat className="kokcat--empty" />
               <p>아직 콕한 책이 없어요.</p>
-              <p className="sub">책 상세에서 '콕 하기'를 누르면 여기에 모여요.</p>
+              <p className="sub">책 상세에서 '콕 해 두기'를 누르면 위 책장에 꽂혀요. 이 기기에 저장돼요.</p>
               <a className="btn btn--soft" href="/trend">트렌드 보러 가기</a>
             </div>
           )}
@@ -5797,6 +5925,7 @@ function Wish({ wish, index, toggleWish, hits, alertState, push, base }) {
         </aside>
       )}
     </div>
+    </>
   )
 }
 
@@ -5904,13 +6033,16 @@ function My({ prefs, interests, setInterests, onOpenFilter, libs, setLibs, onPic
   ]
   return (
     <>
-      <header className="pagehead pagehead--withmenu">
-        <Eyebrow>MY PAGE</Eyebrow>
-        <h1 className="h1 display">마이</h1>
-        <button className="iconbtn menubtn" onClick={() => setSettings(true)} aria-label="설정">
-          {Icon.gear()}
-        </button>
-      </header>
+      <PageHead
+        title="마이"
+        right={
+          !wide && (
+            <button type="button" className="iconbtn" onClick={() => setSettings(true)} aria-label="설정">
+              {Icon.gear()}
+            </button>
+          )
+        }
+      />
       {settings && !wide && <SettingsPanel alertState={alertState} push={push} onClose={() => setSettings(false)} />}
       <div className="split">
       <div className="stack my split__main">
