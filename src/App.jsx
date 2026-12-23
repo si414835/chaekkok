@@ -1884,13 +1884,11 @@ function GalleryItem({ book, rank, value }) {
   const m = /(\d+)위 → (\d+)위/.exec(st?.reason || '')
   const from = m ? Number(m[1]) : null
   const to = m ? Number(m[2]) : null
-  const up = from != null ? from - to : book.rank_diff || null
   return (
     <a className="gitem rise" style={delay(rank, 0.03, 0)} href={`/book/${encodeURIComponent(book.isbn13)}`}>
       <span className={`gitem__rank${rank <= 3 ? ' is-top' : ''}`}>
         <b className="num">{rank}</b>
         <i aria-hidden="true" />
-        {up > 0 && <span className="num">▲{up}계단</span>}
       </span>
       <span className="gitem__body">
         <Cover src={book.cover_url} alt="" className="gitem__cover" title={book.title} />
