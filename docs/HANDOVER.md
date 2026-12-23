@@ -105,4 +105,4 @@
 - 책냥이: `src/Cat.jsx`(매 프레임 그림, lie·sit). 모든 페이지와 og.png가 이 그림. 페이지 제목은 `PageHead`.
 - `api/snap.js` states에 `rank_prev` 추가(첫 화면 '지난주에는 N위').
 - `field_demo`는 시간 초과가 나서 하루 1번 미리 계산(`cache.field_demo`, pg_cron `refresh-field-demo` 10:47 KST).
-- `book_recs`는 전체 권수를 매번 세다 시간 초과(500)가 나서 통계 어림값(pg_class.reltuples)으로 바꿈. 추천 순서는 그대로.
+- `book_recs`(시간 초과 500)·`taste_recs`(최대 2.99초)는 전체 권수를 매번 세던 것을 통계 어림값(pg_class.reltuples)으로 바꿈. 추천되는 책은 같고, taste_recs는 점수가 비슷한 책끼리 순서만 가끔 다름.

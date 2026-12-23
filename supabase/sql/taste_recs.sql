@@ -104,7 +104,8 @@ returns table (
   stage text, rank_now int, momentum numeric
 )
 language sql stable security definer set search_path = public as $$
-with total as (select greatest(count(*), 1)::numeric as t from book_usage),
+-- 전체 권수는 어림값(통계)으로: 매번 세면 2~3초 걸릴 때가 있음 (2026-12-23)
+with total as (select greatest(reltuples, 1)::numeric as t from pg_catalog.pg_class where oid = 'public.book_usage'::regclass),
 nb as (
   select u.isbn13 as src, e.x->>'isbn13' as isbn13, w.weight, 11 - least(e.ord, 10) as pos
   from book_usage u
