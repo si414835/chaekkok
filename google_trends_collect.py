@@ -16,6 +16,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pytrends.request import TrendReq
 from supabase import create_client
+from trend_targets import rising_then_popular
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_KEY = os.environ["SUPABASE_KEY"]
@@ -39,41 +40,11 @@ def is_child_book(book):
 
 def get_target_books():
     """오늘 급상승/인기대출 상위 도서 중 최대 MAX_BOOKS_PER_RUN권을 뽑는다 (중복 제목 제거)."""
-    rows = (
-        supabase.table("trend_scores")
-        .select("isbn13, trend_type, snapshot_date, rank_diff, loan_count, books(isbn13, title, author, addition_symbol)")
-        .order("snapshot_date", desc=True)
-        .execute()
-        .data
-    )
-
-    latest_by_type = {}
-    for r in rows:
-        t = r["trend_type"]
-        if t not in latest_by_type or r["snapshot_date"] > latest_by_type[t]:
-            latest_by_type[t] = r["snapshot_date"]
-
-    latest = [
-        r for r in rows
-        if r["books"]
-        and r["snapshot_date"] == latest_by_type.get(r["trend_type"])
-        and not is_child_book(r["books"])
-    ]
-
-    rising = sorted(
-        [r for r in latest if r["trend_type"] == "rising"],
-        key=lambda r: r.get("rank_diff") or 0,
-        reverse=True,
-    )
-    popular = sorted(
-        [r for r in latest if r["trend_type"] == "popular"],
-        key=lambda r: r.get("loan_count") or 0,
-        reverse=True,
-    )
+    rows = [r for r in rising_then_popular(supabase) if not is_child_book(r["books"])]
 
     seen_queries = set()
     targets = []
-    for r in rising + popular:
+    for r in rows:
         query = build_query(r["books"]["title"], r["books"].get("author") or "")
         if query in seen_queries:
             continue

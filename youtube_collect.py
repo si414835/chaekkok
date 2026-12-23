@@ -18,6 +18,7 @@ import re
 from datetime import datetime, timedelta, timezone
 import requests
 from supabase import create_client
+from trend_targets import rising_then_popular
 
 YOUTUBE_API_KEY = os.environ["YOUTUBE_API_KEY"]
 SUPABASE_URL = os.environ["SUPABASE_URL"]
@@ -107,42 +108,11 @@ def is_child_book(book):
 
 def get_target_books():
     """오늘 급상승/인기대출에 있는 책 중 최대 MAX_BOOKS_PER_RUN권을 뽑는다."""
-    rows = (
-        supabase.table("trend_scores")
-        .select("isbn13, trend_type, snapshot_date, rank_diff, loan_count, books(isbn13, title, author, addition_symbol)")
-        .in_("trend_type", ["rising", "popular"])  # 종합 점수 계산 뒤에 돌리면 composite 행이 1000행 한도를 다 채워 대상이 줄어들던 문제
-        .order("snapshot_date", desc=True)
-        .execute()
-        .data
-    )
-
-    latest_by_type = {}
-    for r in rows:
-        t = r["trend_type"]
-        if t not in latest_by_type or r["snapshot_date"] > latest_by_type[t]:
-            latest_by_type[t] = r["snapshot_date"]
-
-    latest = [
-        r for r in rows
-        if r["books"]
-        and r["snapshot_date"] == latest_by_type.get(r["trend_type"])
-        and not is_child_book(r["books"])
-    ]
-
-    rising = sorted(
-        [r for r in latest if r["trend_type"] == "rising"],
-        key=lambda r: r.get("rank_diff") or 0,
-        reverse=True,
-    )
-    popular = sorted(
-        [r for r in latest if r["trend_type"] == "popular"],
-        key=lambda r: r.get("loan_count") or 0,
-        reverse=True,
-    )
+    rows = [r for r in rising_then_popular(supabase) if not is_child_book(r["books"])]
 
     seen = set()
     targets = []
-    for r in rising + popular:
+    for r in rows:
         isbn13 = r["books"]["isbn13"]
         if isbn13 in seen:
             continue

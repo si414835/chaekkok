@@ -345,38 +345,48 @@ if api_budget.proxy_on():
     WEEK_PARTS = [(k, 2) for k in (8, 3, 1, 0, 9, 5, 4, 6, 7, 2)]
 
 
+def _loan_week_part(kdc, pages, snapshot_date):
+    """7일 인기대출 한 분야를 받아 저장. (저장 건수, 책콕에 처음 들어온 책 수)"""
+    docs = []
+    for page in range(1, pages + 1):
+        data = fetch_loan_items(page_no=page, page_size=PAGE_SIZE, kdc=kdc, from_age=14, to_age=99,
+                                snapshot=snapshot_date, days=7)
+        got = data.get("response", {}).get("docs", [])
+        docs += got
+        if len(got) < PAGE_SIZE:
+            break
+        time.sleep(1)
+    if not docs:
+        raise RuntimeError("응답에 도서가 0건")
+    book_rows = [book_row_from_doc(it.get("doc", {})) for it in docs if it.get("doc", {}).get("isbn13")]
+    isbns = [b["isbn13"] for b in book_rows]
+    have = set()
+    for i in range(0, len(isbns), 200):
+        have |= {r["isbn13"] for r in supabase.table("books").select("isbn13").in_("isbn13", isbns[i:i + 200]).execute().data or []}
+    bulk_upsert("books", book_rows, "isbn13", ["isbn13"])
+    rows = [{"isbn13": it["doc"]["isbn13"], "snapshot_date": snapshot_date, "kdc": str(kdc),
+             "rank": it["doc"].get("ranking"), "loan_count": it["doc"].get("loan_count")}
+            for it in docs if it.get("doc", {}).get("isbn13")]
+    return bulk_upsert("loan_week", rows, "snapshot_date,kdc,isbn13", ["snapshot_date", "kdc", "isbn13"]), len(set(isbns) - have)
+
+
 def collect_loan_week(snapshot_date=None):
+    """오늘 아직 없는 분야만 받는다. 새벽에 실패한 분야는 오후 보충 수집(catchup.yml, --week)이 이어 받는다.
+    (2026-12-23, 전엔 한 분야라도 있으면 통째로 건너뛰어 12/16에 한 분야가 빈 채로 남았다)"""
     snapshot_date = snapshot_date or kst_today_str()
-    done = supabase.table("loan_week").select("isbn13").eq("snapshot_date", snapshot_date).limit(1).execute().data
-    if done:
+    todo = [(kdc, pages) for kdc, pages in WEEK_PARTS
+            if not supabase.table("loan_week").select("isbn13").eq("snapshot_date", snapshot_date)
+            .eq("kdc", str(kdc)).limit(1).execute().data]
+    if not todo:
         print("[7일 인기대출] 오늘 이미 받아서 건너뜀")
         return 0
     total, new_books = 0, 0
-    for kdc, pages in WEEK_PARTS:
-        docs = []
+    for kdc, pages in todo:
         try:
-            for page in range(1, pages + 1):
-                data = fetch_loan_items(page_no=page, page_size=PAGE_SIZE, kdc=kdc, from_age=14, to_age=99,
-                                        snapshot=snapshot_date, days=7)
-                got = data.get("response", {}).get("docs", [])
-                docs += got
-                if len(got) < PAGE_SIZE:
-                    break
-                time.sleep(1)
-            if not docs:
-                raise RuntimeError("응답에 도서가 0건")
-            book_rows = [book_row_from_doc(it.get("doc", {})) for it in docs if it.get("doc", {}).get("isbn13")]
-            isbns = [b["isbn13"] for b in book_rows]
-            have = set()
-            for i in range(0, len(isbns), 200):
-                have |= {r["isbn13"] for r in supabase.table("books").select("isbn13").in_("isbn13", isbns[i:i + 200]).execute().data or []}
-            new_books += len(set(isbns) - have)
-            bulk_upsert("books", book_rows, "isbn13", ["isbn13"])
-            rows = [{"isbn13": it["doc"]["isbn13"], "snapshot_date": snapshot_date, "kdc": str(kdc),
-                     "rank": it["doc"].get("ranking"), "loan_count": it["doc"].get("loan_count")}
-                    for it in docs if it.get("doc", {}).get("isbn13")]
-            total += bulk_upsert("loan_week", rows, "snapshot_date,kdc,isbn13", ["snapshot_date", "kdc", "isbn13"])
-            log_run("popular7", str(kdc), "ok", len(rows))
+            count, fresh = _loan_week_part(kdc, pages, snapshot_date)
+            total += count
+            new_books += fresh
+            log_run("popular7", str(kdc), "ok", count)
         except BudgetExceeded:
             raise
         except Exception as e:
@@ -392,6 +402,12 @@ def main():
     # 예: python collect.py --backfill 2026-10-27 2026-10-28  -> 그 날짜들만 200위까지 다시 받기
     if "--deep" in sys.argv:  # 201~1000위만 (2026-11-26)
         collect_loan_deep()
+        return
+    if "--week" in sys.argv:  # 7일 인기대출 중 오늘 빠진 분야만 (오후 보충 수집, 2026-12-23)
+        try:
+            collect_loan_week()
+        except BudgetExceeded as e:
+            print(f"::warning::7일 인기대출 수집 중단 - {e}")
         return
     if "--backfill" in sys.argv:
         for d in sys.argv[sys.argv.index("--backfill") + 1:]:

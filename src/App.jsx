@@ -3675,7 +3675,7 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
               <p className="pd__note">자주 가는 도서관을 정하면 소장 여부와 어제 기준 대출 가능 여부를 보여 드려요.</p>
             </div>
             <div className="pd__libbody">
-              <LibraryStatusSheet inline book={book} libs={libs} setLibs={setLibs} onClose={() => {}} onPick={onPickLibrary} />
+              <LibraryStatusSheet key={book.isbn13} inline book={book} libs={libs} setLibs={setLibs} onClose={() => {}} onPick={onPickLibrary} />
             </div>
           </section>
           {!wide && BuyList}
@@ -3695,6 +3695,7 @@ function Detail({ isbn, index, wish, toggleWish, libs, setLibs, onPickLibrary, h
       )}
       {libOpen && (
         <LibraryStatusSheet
+          key={book.isbn13}
           book={book}
           libs={libs}
           setLibs={setLibs}
@@ -5713,6 +5714,7 @@ function LibraryStatusSheet({ book, libs, setLibs, onClose, onPick, inline = fal
   useEffect(() => {
     if (libs.length === 0 || IS_BOT) return
     let off = false
+    setState({ loading: true, results: {}, error: null }) // 도서관을 더하거나 빼면 새 결과가 올 때까지 '확인 중'
     supabase.functions
       .invoke('book-exist', { body: { isbn13: firstIsbn(book.isbn13), libCodes: libs.map((l) => l.libCode) } })
       .then(({ data, error }) => {

@@ -131,7 +131,10 @@ def main():
                     cats = sorted({b["cat"] for b in picks})
                     events.append({"text": f"관심 분야({', '.join(cats[:2])})에서 새로 포착된 책 {len(picks)}권: 『{short(picks[0]['title'])}』", "url": f"/book/{picks[0]['isbn13']}"})
 
-            update = {"last_keyword": top_kw}
+            # 키워드는 알림이 실제로 갔거나 보낼 소식이 없을 때만 '알려 줌'으로 적는다
+            # (2026-12-23, 전엔 발송에 실패해도 적어서 그 키워드 알림이 다시 안 갔다)
+            seen_kw = {"last_keyword": top_kw} if top_kw else {}
+            update = {} if events else dict(seen_kw)
             if events and s.get("last_sent_on") != d:
                 body = events[0]["text"] + (f" 외 {len(events) - 1}건" if len(events) > 1 else "")
                 payload = {"title": "책콕 새 소식", "body": body, "url": events[0]["url"] if len(events) == 1 else "/alerts", "tag": f"chaekkok-{d}"}
@@ -147,7 +150,7 @@ def main():
                             ttl=60 * 60 * 12,
                         )
                         sent += 1
-                        update.update(last_sent_on=d, fail_count=0)
+                        update.update(last_sent_on=d, fail_count=0, **seen_kw)
                     except WebPushException as e:
                         code = getattr(e.response, "status_code", None)
                         if code in (404, 410):
@@ -164,7 +167,8 @@ def main():
                     supabase.table("push_subscriptions").delete().eq("endpoint", s["endpoint"]).execute()
                     gone += 1
                     continue
-                supabase.table("push_subscriptions").update(update).eq("endpoint", s["endpoint"]).execute()
+                if update:
+                    supabase.table("push_subscriptions").update(update).eq("endpoint", s["endpoint"]).execute()
     finally:
         if key_path:
             os.unlink(key_path)
