@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { STAGE_GUIDE, STAGE_ORDER_NOTE, SCORE_PARTS, SCORE_NOTE, CONFIDENCE_TEXT, FAQ } from './about.js'
 import { Cat } from './Cat.jsx'
@@ -2062,6 +2062,7 @@ function Trend({ tab, feed, loading, error, stale, prefs, interests, setInterest
 
 function FilterSheet({ prefs, onApply, onClose }) {
   const [draft, setDraft] = useState(prefs)
+  const ref = useSheetExit()
   useLockBody()
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
@@ -2069,7 +2070,7 @@ function FilterSheet({ prefs, onApply, onClose }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-label="연령·성별로 보기">
+    <div ref={ref} className="sheet" role="dialog" aria-modal="true" aria-label="연령·성별로 보기">
       <button className="sheet__dim" aria-label="닫기" onClick={onClose} />
       <div className="sheet__panel">
         <span className="sheet__grip" aria-hidden="true" />
@@ -4797,7 +4798,30 @@ function useLockBody() {
   }, [])
 }
 
+// 시트는 닫는 길이 여러 갈래(배경·Esc·완료 버튼)라, 사라지는 순간의 모습을 복사해 두고 그것만 내려보낸다
+function useSheetExit() {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    return () => {
+      if (!el || reduceMotion()) return
+      const ghost = el.cloneNode(true)
+      ghost.classList.add('sheet--leaving')
+      ghost.removeAttribute('role')
+      ghost.removeAttribute('aria-modal')
+      ghost.setAttribute('aria-hidden', 'true')
+      ghost.setAttribute('inert', '')
+      const top = el.querySelector('.sheet__panel')?.scrollTop || 0
+      document.body.appendChild(ghost)
+      ghost.querySelector('.sheet__panel').scrollTop = top
+      setTimeout(() => ghost.remove(), 200)
+    }
+  }, [])
+  return ref
+}
+
 function Sheet({ label, onClose, children, className = '' }) {
+  const ref = useSheetExit()
   useLockBody()
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
@@ -4805,7 +4829,7 @@ function Sheet({ label, onClose, children, className = '' }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-label={label}>
+    <div ref={ref} className="sheet" role="dialog" aria-modal="true" aria-label={label}>
       <button className="sheet__dim" aria-label="닫기" onClick={onClose} />
       <div className={`sheet__panel ${className}`}>
         <span className="sheet__grip" aria-hidden="true" />
